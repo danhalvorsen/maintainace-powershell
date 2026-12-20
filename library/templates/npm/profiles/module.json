@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "module",
+  "version": "1.0.0",
+  "kind": "Module",
+  "description": "Module compiling src and test under dist",
+  "manifest": "modules/package.json",
+  "config": "modules/tsconfig.json",
+  "entry": "modules/index.ts"
+}

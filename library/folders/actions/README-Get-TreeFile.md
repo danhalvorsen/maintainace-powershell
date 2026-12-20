@@ -1,0 +1,13 @@
+# Get-TreeFile.ps1
+
+## Description
+
+Returns absolute file paths in ordinal order per root, including hidden files. ExcludeDirectories prunes exact directory names; ExcludeDirectoryContaining accepts filename wildcard markers to prune descendant directories before descent. Does not follow reparse points and rejects a linked root. Does not read file content.
+
+## Samples
+
+From the repository root:
+
+```powershell
+.\library\folders\actions\Get-TreeFile.ps1 -Root 'C:\src\graph' -ExcludeDirectories node_modules,bin,obj
+```

@@ -1,0 +1,136 @@
+#requires -Version 7.5
+
+function Get-FragmentPath {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path, [switch]$Existing)
+    $provider = $null
+    $drive = $null
+    $resolved = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath(
+        $Path, [ref]$provider, [ref]$drive)
+    if ($provider.Name -ne 'FileSystem') { throw "Not a filesystem path: $Path" }
+    if ($Existing -and -not (Test-Path -LiteralPath $resolved)) { throw "Path not found: $resolved" }
+    [IO.Path]::GetFullPath($resolved)
+}
+
+function Get-FragmentProject {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+    $full = Get-FragmentPath $Path -Existing
+    if ([IO.Directory]::Exists($full)) {
+        $projects = @(Get-ChildItem -LiteralPath $full -File |
+            Where-Object { $_.Extension -in @('.csproj', '.fsproj', '.vbproj') })
+        if ($projects.Count -ne 1) { throw "Expected exactly one project in directory: $full" }
+        $full = $projects[0].FullName
+    }
+    if (-not (Test-Path -LiteralPath $full -PathType Leaf) -or
+        [IO.Path]::GetExtension($full) -notin @('.csproj', '.fsproj', '.vbproj')) {
+        throw "Not a .NET project: $full"
+    }
+    $full
+}
+
+function Get-FragmentSolution {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+    $full = Get-FragmentPath $Path -Existing
+    if (-not (Test-Path -LiteralPath $full -PathType Leaf) -or
+        [IO.Path]::GetExtension($full) -notin @('.sln', '.slnx')) {
+        throw "Not a .NET solution: $full"
+    }
+    $full
+}
+
+function Invoke-FragmentCommand {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Command,
+        [Parameter(Mandatory)][string[]]$Arguments
+    )
+    $executable = Get-Command -Name $Command -CommandType Application -ErrorAction Stop |
+        Select-Object -First 1
+    $output = & $executable.Source @Arguments
+    $exitCode = $LASTEXITCODE
+    if ($exitCode -ne 0) {
+        $output | Select-Object -Last 20 | ForEach-Object { Write-Verbose $_ }
+        throw "$Command failed with exit code $exitCode. Re-run with logging enabled for stdout diagnostics."
+    }
+    $output
+}
+
+function Read-FragmentJson {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+    $full = Get-FragmentPath $Path -Existing
+    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { throw "Not a file: $full" }
+    $text = [IO.File]::ReadAllText($full)
+    # JsonDocument rejects comments and trailing commas; PowerShell preserves string dates.
+    $document = [System.Text.Json.JsonDocument]::Parse($text, [System.Text.Json.JsonDocumentOptions]::new())
+    try {
+        Assert-UniqueJsonKeys $document.RootElement
+        if ($document.RootElement.ValueKind -ne [System.Text.Json.JsonValueKind]::Object) {
+            throw "Expected a JSON object: $full"
+        }
+        $value = ConvertFrom-Json -InputObject $text -AsHashtable -DateKind String
+        return $value
+    } finally { $document.Dispose() }
+}
+
+function Assert-UniqueJsonKeys {
+    param([System.Text.Json.JsonElement]$Element)
+    if ($Element.ValueKind -eq [System.Text.Json.JsonValueKind]::Object) {
+        $keys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($property in $Element.EnumerateObject()) {
+            if (-not $keys.Add($property.Name)) { throw "Duplicate JSON property: $($property.Name)" }
+            Assert-UniqueJsonKeys $property.Value
+        }
+    } elseif ($Element.ValueKind -eq [System.Text.Json.JsonValueKind]::Array) {
+        foreach ($item in $Element.EnumerateArray()) { Assert-UniqueJsonKeys $item }
+    }
+}
+
+function Write-FragmentJson {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][Collections.IDictionary]$Value,
+        [switch]$Replace
+    )
+    $full = Get-FragmentPath $Path
+    $parent = [IO.Path]::GetDirectoryName($full)
+    if (-not [IO.Directory]::Exists($parent)) { throw "Parent directory not found: $parent" }
+    $json = ConvertTo-Json -InputObject $Value -Depth 100 -WarningAction Stop
+    $temp = Join-Path $parent ('.json-' + [guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+        [IO.File]::WriteAllText($temp, $json + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
+        [IO.File]::Move($temp, $full, [bool]$Replace)
+    } finally {
+        if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
+    }
+}
+
+function Find-FragmentJsonParent {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][Collections.IDictionary]$Object,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string[]]$Key,
+        [switch]$Create,
+        [switch]$AllowMissing
+    )
+    $parent = $Object
+    for ($i = 0; $i -lt $Key.Count - 1; $i++) {
+        $part = $Key[$i]
+        if (-not $parent.Contains($part)) {
+            if ($Create) {
+                $parent[$part] = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
+            } elseif ($AllowMissing) { return } else { throw "Missing JSON property: $part" }
+        }
+        if ($parent[$part] -isnot [Collections.IDictionary]) {
+            throw "JSON property is not an object: $part"
+        }
+        $parent = $parent[$part]
+    }
+    return $parent
+}
+
+Export-ModuleMember -Function Get-FragmentPath, Get-FragmentProject, Get-FragmentSolution,
+    Invoke-FragmentCommand, Read-FragmentJson, Write-FragmentJson, Find-FragmentJsonParent

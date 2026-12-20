@@ -1,0 +1,10 @@
+{
+  "name": "maintainace-powershell",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "setup": "pwsh -NoProfile -File ./Setup-Library.ps1",
+    "test": "pwsh -NoProfile -File ./Test-Library.ps1",
+    "test:integration": "pwsh -NoProfile -File ./Test-Library.ps1 -IncludeDotNet"
+  }
+}

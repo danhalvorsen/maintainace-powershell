@@ -1,0 +1,11 @@
+{
+  "name": "workspace",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "application"],
+  "scripts": {},
+  "dependencies": {},
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "workspace",
+  "version": "1.0.0",
+  "kind": "Workspace",
+  "description": "Private npm workspace and shared TypeScript configuration",
+  "manifest": "workspace/package.json",
+  "config": "program/base.tsconfig.json",
+  "entry": null
+}

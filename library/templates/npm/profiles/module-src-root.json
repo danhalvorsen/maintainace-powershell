@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "module-src-root",
+  "version": "1.0.0",
+  "kind": "Module",
+  "description": "Module emitting declarations and JavaScript directly under dist",
+  "manifest": "modules/src-root/package.json",
+  "config": "modules/src-root/tsconfig.json",
+  "entry": "modules/index.ts"
+}

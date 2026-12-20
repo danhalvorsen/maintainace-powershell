@@ -1,0 +1,2829 @@
+diff --git a/.agent/policies/architecture.md b/.agent/policies/architecture.md
+index adc675885600e33553004353d9d1a5c0f03bbb2d..ee547429777a6bc2d61e3d7bc5220e748fbd2b41 100644
+--- a/.agent/policies/architecture.md
++++ b/.agent/policies/architecture.md
+@@ -24,14 +24,16 @@ Consuming workflow -> Composer / composition -> domain fragments
+ | `library/internal/` | Shared implementation details, including nested `Fragments/` |
+ | `library/templates/` | Reusable configuration and source templates, grouped by owning capability |
+ | `library/tests/` | Isolated unit, contract and composition tests |
+-| `certificates/` | Existing Windows certificate capability; retain path until approved migration |
++| `library/certificates/` | Certificate lifecycle; existing root path is a compatibility wrapper |
++| `library/powershell/Modules/` | Explicit version discovery, repository operations and session import |
++| `library/concat/` | Repository snapshot selection and writing |
+ 
+ Names and casing above describe the current baseline; verify the actual tree. New domains belong under `library/`. The repository root is not the library root.
+ VS operations normally belong to .NET; VS Code settings normally belong to
+ filesystem/JSON unless a capability has independent editor semantics.
+ 
+-Proposed extension areas include `library/query/`, `library/concat/`, `library/graph-api/`, `library/entra/`,
+-`library/catalog/` and `library/powershell/`. Introduce them only when requested, using the
++Proposed extension areas include `library/query/`, `library/graph-api/`, `library/entra/`,
++and `library/catalog/`. Introduce them only when requested, using the
+ add-feature-area workflow. Do not create empty areas or introduce a new domain
+ merely to relocate a generic helper. Prefer adding a sub-capability to the
+ existing owner. Keep domain semantics separate from technical providers.
+diff --git a/.agent/policies/domain-guidance.md b/.agent/policies/domain-guidance.md
+index 9a36319959b31a455add12685ef318ae5463f771..9ed14c5ed3b791d376f76e6c9e48324ffa9d0ec4 100644
+--- a/.agent/policies/domain-guidance.md
++++ b/.agent/policies/domain-guidance.md
+@@ -36,7 +36,7 @@ templates, including these baseline mappings where present:
+ 
+ Set the desired package name before writing a new manifest, preserve existing
+ manifests on reinitialization and use relative references to the shared base
+-configuration. An explicit install fragment reconciles dependency changes.
++configuration. An explicit install fragment reconciles dependency changes. Select the exact npm template profile version via the catalog; keep exports and TypeScript output paths consistent.
+ Rules such as `*-module` depending on its matching `*-abstract` are explicitly
+ selected project conventions, not universal defaults. Do not assume a test
+ runner, build graph, or package-publishing workflow.
+@@ -59,16 +59,15 @@ execution. Account for transitive dependents, shared props/targets, configuratio
+ and deleted inputs. Broaden or stop when impact is unknown; do not silently
+ assume that building only changed source directories is sufficient.
+ 
+-## Query and concat (when introduced)
++## Query and concat
+ 
+ Keep file traversal, include/exclude filters, regex/grep matching, content
+ reading and output writing separate. Prefer structured search results with
+-path and location. Keep reusable regex patterns in templates. Reuse the current
+-working `concat.ps1` rather than replace it unnecessarily. Concat must produce
++path and location. Keep reusable regex patterns in templates. Compose the root `concat.ps1` from traversal, selection and writer fragments. Concat must produce
+ stable ordering and file boundaries; exclude `.git`, `node_modules`, generated
+ build output, actual NuGet package caches, credentials, sensitive configuration
+ and the output file itself. Do not exclude the entire `packages/` source tree.
+-Do not scan unrelated directories or automatically send source to external APIs.
++Do not scan unrelated directories or automatically send source to external APIs. Filename exclusions are not secret detection; review snapshots before sharing.
+ 
+ ## Microsoft Graph and Entra (proposed extension)
+ 
+@@ -90,3 +89,13 @@ security policy; public clients must not receive client secrets. Never persist
+ or log secret values. Obtain explicit approval before live tenant changes or
+ privileged consent. Report partial provisioning and reconcile rather than
+ blindly retrying uncertain creates.
++
++
++## PowerShell modules and certificates
++
++Resolve explicit versions and repository names. Separate local presence checks
++from repository queries, installation, updates and session import. Setup
++installs pinned dependencies only when requested; never change repository trust
++or execution policy implicitly. Keep certificate creation separate from Entra
++registration, preserve non-exportable key defaults and do not test against a
++live certificate store without approval.
+diff --git a/AGENTS.md b/AGENTS.md
+index fb659b6b51833b88ad9a9b7e0eb2b6f8c18d0bb1..b63cd5aee4f84ab1b1cb8f030c92cfe2dfbfe8ad 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -16,13 +16,11 @@ not automatically implement every proposed capability in its README.
+ ## Workspace layout
+ 
+ The standalone Git repository owns root entry points (`Composer.ps1`,
+-`Test-Library.ps1` and `concat.ps1`), agent policies and package task scripts.
++`Test-Library.ps1`, `Setup-Library.ps1` and `concat.ps1`), agent policies and package task scripts.
+ Reusable domains, internal fragments, templates and Pester suites live under
+ `library/`. Root entry points resolve implementation paths relative to
+ `$PSScriptRoot/library`; domain fragments resolve siblings relative to their
+-own script directory. The existing root `certificates/` capability and
+-`scripts/concat.ps1` compatibility entry point retain their paths until an
+-approved migration.
++own script directory. Canonical certificates live under `library/certificates/`; the root certificate path and `scripts/concat.ps1` are compatibility entry points.
+ 
+ ## Non-negotiable working rules
+ 
+diff --git a/Composer.ps1 b/Composer.ps1
+index 2956ce93f751659472314e61f5bed7a54091c32f..cc3c673512aa1db4b94b30859b42358512d1beb3 100644
+--- a/Composer.ps1
++++ b/Composer.ps1
+@@ -7,7 +7,7 @@ param(
+ )
+ 
+ $ErrorActionPreference = 'Stop'
+-Import-Module (Join-Path $PSScriptRoot 'library/internal/Fragment.psm1') -ErrorAction Stop
++Import-Module (Join-Path $PSScriptRoot 'library/internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ 
+ $scriptFile = Get-FragmentPath $ScriptPath -Existing
+ if ([IO.Path]::GetExtension($scriptFile) -ne '.ps1' -or -not [IO.File]::Exists($scriptFile)) {
+diff --git a/README-Setup-Library.md b/README-Setup-Library.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..76d1b948cba31cfad2630b9e9bda781d41d29621
+--- /dev/null
++++ b/README-Setup-Library.md
+@@ -0,0 +1,14 @@
++# Setup-Library.ps1
++
++## Description
++
++Explicitly ensures the test dependency from library/tests/dependencies.psd1 is installed for CurrentUser. Composes the module installation fragment; does not change repository trust or silently install during testing. A dry run does not access a repository when the dependency is missing.
++
++## Samples
++
++From the repository root:
++
++```powershell
++.\Setup-Library.ps1 -WhatIf
++pnpm run setup
++```
+diff --git a/README-Test-Library.md b/README-Test-Library.md
+index 70a661cee4fada6aba1d90b01d78ff710e9add82..92249646c84330b0f907d91725fb8be4ed85d1bd 100644
+--- a/README-Test-Library.md
++++ b/README-Test-Library.md
+@@ -2,7 +2,7 @@
+ 
+ ## Description
+ 
+-Validates repository-owned PowerShell scripts, modules and manifests, then runs Pester 5 from `library/tests/`. An empty or unsuccessful test run fails. Local .NET integration tests are opt-in via `-IncludeDotNet`. Dependencies are not installed implicitly.
++Validates repository-owned PowerShell scripts, modules and manifests, then runs the exact Pester version configured in library/tests/dependencies.psd1 from `library/tests/`. An empty or unsuccessful test run fails. Local .NET integration tests are opt-in via `-IncludeDotNet`. Dependencies are not installed implicitly. Run pnpm run setup to initialize them.
+ 
+ ## Samples
+ 
+diff --git a/README-concat.md b/README-concat.md
+index b7bacba13d280a43530428b3fe08d45bb7af24ec..beac264bbe7e4aa820c7a45587b41a7912b08276 100644
+--- a/README-concat.md
++++ b/README-concat.md
+@@ -2,14 +2,12 @@
+ 
+ ## Description
+ 
+-Exports repository text files from the current working directory, using the built-in extension and filename allowlist and directory/lockfile exclusions. The output contains a sorted file index and BEGIN/END FILE sections in UTF-8 without BOM. `-OutputPath` defaults to repo-concat.txt. This is the existing single-root implementation; it does not expose extra filters and does not currently include .csproj/.slnx extensions.
++Composes traversal, default source selection and snapshot writing. Root defaults to the current filesystem directory; relative OutputPath is relative to Root. Include and Exclude narrow the default policy with relative-path wildcards. Excludes common dependency directories, NuGet cache-marker folders, previous repo-concat snapshots, the output itself, and known potentially sensitive filename patterns. Includes .NET project files and PowerShell manifests. Preserves the original Wrote message on success; WhatIf performs no writes. The filename-based exclusions do not guarantee absence of secrets; review output before sharing.
+ 
+ ## Samples
+ 
+-Run samples from the repository root. Replace example paths with your own.
+-
+-### Concatenate the current repository
++From the repository root:
+ 
+ ```powershell
+-.\concat.ps1 -OutputPath .\repo-concat.txt
++.\concat.ps1 -Root 'C:\src\graph' -OutputPath repo-concat.txt -Include '*.cs','*.csproj','*.slnx' -WhatIf
+ ```
+diff --git a/README.md b/README.md
+index 7b5bfdab58161ec054eac965eeaff6608a06def1..ef20e18abb4fce52bd6841c557375cf8f762497e 100644
+--- a/README.md
++++ b/README.md
+@@ -93,7 +93,7 @@ Build/test and npm install are explicit operations that may access the network.
+ ## Validate
+ 
+ ```powershell
+-# Requires Pester 5 installed in the caller's environment.
++# Requires the pinned Pester dependency; initialize with pnpm run setup.
+ .\Test-Library.ps1
+ # Optional local .NET CLI integration; no NuGet packages restored.
+ .\Test-Library.ps1 -IncludeDotNet
+@@ -101,7 +101,7 @@ Build/test and npm install are explicit operations that may access the network.
+ 
+ The test runner parses repository-owned scripts, modules and manifests before running Pester from `library/tests/`. Architecture tests verify discovery, documentation and static script references. Behavioral tests use temporary directories. No tool or test dependency is installed implicitly.
+ 
+-With pnpm available, use `pnpm test` or `pnpm test:integration` to invoke the same runner.
++Use `pnpm run setup` to explicitly install the pinned test dependency, then `pnpm test` or `pnpm test:integration` to invoke the same runner.
+ 
+ ## Script documentation
+ 
+@@ -116,7 +116,9 @@ Every script or module has an adjacent README named after its basename. Each gui
+ ### Root compatibility and certificates
+ 
+ - [scripts/concat.ps1](scripts/README-concat.md)
+-- [New-SelfSignedSigningCertificate.ps1](certificates/README-New-SelfSignedSigningCertificate.md)
++- [Certificate compatibility entry point](certificates/README-New-SelfSignedSigningCertificate.md)
++- [Canonical certificate fragment](library/certificates/README-New-SelfSignedSigningCertificate.md)
++- [Setup-Library.ps1](README-Setup-Library.md)
+ 
+ ### library/dotnet/Projects
+ 
+@@ -232,8 +234,32 @@ Every script or module has an adjacent README named after its basename. Each gui
+ - [Set-NpmPackageName.ps1](library/node/Package/README-Set-NpmPackageName.md)
+ - [Set-NpmScript.ps1](library/node/Package/README-Set-NpmScript.md)
+ 
++### library/powershell/Modules
++
++- [Get-PowerShellModule.ps1](library/powershell/Modules/README-Get-PowerShellModule.md)
++- [Test-PowerShellModule.ps1](library/powershell/Modules/README-Test-PowerShellModule.md)
++- [Find-PowerShellModule.ps1](library/powershell/Modules/README-Find-PowerShellModule.md)
++- [Install-PowerShellModule.ps1](library/powershell/Modules/README-Install-PowerShellModule.md)
++- [Update-PowerShellModule.ps1](library/powershell/Modules/README-Update-PowerShellModule.md)
++- [Import-PowerShellModule.ps1](library/powershell/Modules/README-Import-PowerShellModule.md)
++
++### library/concat and templates
++
++- [Get-TreeFile.ps1](library/folders/actions/README-Get-TreeFile.md)
++- [Get-FragmentRelativePath.ps1](library/internal/Fragments/FileSystem/Paths/README-Get-FragmentRelativePath.md)
++- [Select-ConcatFile.ps1](library/concat/README-Select-ConcatFile.md)
++- [Write-ConcatFile.ps1](library/concat/README-Write-ConcatFile.md)
++- [Get-NpmTemplateProfile.ps1](library/node/Templates/README-Get-NpmTemplateProfile.md)
++- [Assert-NpmPackageName.ps1](library/node/Internal/Fragments/Validation/README-Assert-NpmPackageName.md)
++- [Assert-NpmWorkspaceName.ps1](library/node/Internal/Fragments/Validation/README-Assert-NpmWorkspaceName.md)
++- [Get-NpmManifestPath.ps1](library/node/Internal/Fragments/Package/README-Get-NpmManifestPath.md)
++
+ ### library/tests
+ 
++- [Certificates.Tests.ps1](library/tests/README-Certificates.Tests.md)
++- [Concat.Tests.ps1](library/tests/README-Concat.Tests.md)
++- [PowerShellModules.Tests.ps1](library/tests/README-PowerShellModules.Tests.md)
++
+ - [Architecture.Tests.ps1](library/tests/README-Architecture.Tests.md)
+ - [DotNet.Tests.ps1](library/tests/README-DotNet.Tests.md)
+ - [FileSystem.Tests.ps1](library/tests/README-FileSystem.Tests.md)
+diff --git a/README_maintainace-powershell.md b/README_maintainace-powershell.md
+index e284d3f07027baf5a100b682804af708c7100401..03adf64880a71747cf0ced994b13a11b7a0be414 100644
+--- a/README_maintainace-powershell.md
++++ b/README_maintainace-powershell.md
+@@ -9,8 +9,8 @@ outputs; keep project-specific workflows in their consuming repositories.
+ - Root: Composer, test runner, task scripts and agent rules.
+ - `library/`: domain fragments, internal function modules, templates and tests.
+ - `.agent/`: architecture, contract, safety and extension policies.
+-- The existing root certificates capability and concat compatibility script
+-  retain their public paths until an approved migration.
++- Canonical capabilities include PowerShell modules, certificates and concat;
++  the earlier certificate and concat paths are thin compatibility entry points.
+ 
+ ## Add a feature area
+ 
+@@ -25,6 +25,7 @@ owned functions and avoid implicit global state.
+ 
+ ## Verify
+ 
++`pnpm run setup` explicitly ensures the pinned test module.
+ `pnpm test` invokes the same Pester runner as `./Test-Library.ps1`.
+ `pnpm test:integration` includes the opt-in local .NET integration tests.
+ Neither command installs tools, runs cloud mutations or changes tenant state.
+diff --git a/Setup-Library.ps1 b/Setup-Library.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..518360a2ba694cf3be103e1311ce39852c7b6258
+--- /dev/null
++++ b/Setup-Library.ps1
+@@ -0,0 +1,16 @@
++#requires -Version 7.5
++[CmdletBinding(SupportsShouldProcess)]
++param()
++
++$ErrorActionPreference = 'Stop'
++$dependency = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'library/tests/dependencies.psd1')
++$arguments = @{
++    Name = $dependency.Name
++    Version = [version]$dependency.Version
++    Repository = $dependency.Repository
++    Scope = 'CurrentUser'
++    WhatIf = $WhatIfPreference
++    Verbose = ($VerbosePreference -eq 'Continue')
++}
++if ($PSBoundParameters.ContainsKey('Confirm')) { $arguments.Confirm = $PSBoundParameters.Confirm }
++& (Join-Path $PSScriptRoot 'library/powershell/Modules/Install-PowerShellModule.ps1') @arguments
+diff --git a/Test-Library.ps1 b/Test-Library.ps1
+index f9a4d074aa27e5fd955169eb3eaf80b78a844c3b..556503f7f6b5c401044e82b42f76abb301eccb9d 100644
+--- a/Test-Library.ps1
++++ b/Test-Library.ps1
+@@ -30,7 +30,11 @@ foreach ($file in $files) {
+     }
+ }
+ 
+-Import-Module Pester -MinimumVersion 5.0.0 -ErrorAction Stop
++$dependency = Import-PowerShellDataFile -LiteralPath (Join-Path $testRoot 'dependencies.psd1')
++if (-not (Get-Module -ListAvailable -Name $dependency.Name | Where-Object Version -eq ([version]$dependency.Version))) {
++    throw "Required module $($dependency.Name) $($dependency.Version) is missing. Run pnpm run setup."
++}
++Import-Module -Name $dependency.Name -RequiredVersion $dependency.Version -Verbose:$false -ErrorAction Stop
+ $configuration = New-PesterConfiguration
+ $configuration.Run.Path = $testRoot
+ $configuration.Run.PassThru = $true
+diff --git a/certificates/New-SelfSignedSigningCertificate.ps1 b/certificates/New-SelfSignedSigningCertificate.ps1
+index 645b0b9fcee3366cc2cac5772f7d9bc2802266cb..6152d4080c37be3a2526315c1bfcfd18f6aaec5d 100644
+--- a/certificates/New-SelfSignedSigningCertificate.ps1
++++ b/certificates/New-SelfSignedSigningCertificate.ps1
+@@ -20,39 +20,4 @@ param(
+ )
+ 
+ $ErrorActionPreference = 'Stop'
+-
+-if ($NotAfter -le (Get-Date)) {
+-    throw 'Certificate expiration must be in the future.'
+-}
+-
+-$store = "Cert:\$StoreLocation\My"
+-
+-$distinguishedName = 
+-    [System.Security.Cryptography.X509Certificates.X500DistinguishedName]::new(
+-        $Subject
+-    )
+-
+-$existing = @(
+-    Get-ChildItem -LiteralPath $store |
+-        Where-Object { $_.Subject -eq $distinguishedName.Name }
+-)
+-
+-if ($existing.Count -gt 0 -and -not $AllowAdditionalCertificate) {
+-    throw "A certificate with subject '$Subject' already exists. Specify -AllowAdditionalCertificate for deliberate creation of another certificate."
+-}
+-
+-if ($PSCmdlet.ShouldProcess("$store | $Subject", 'Create certificate')) {
+-
+-    Write-Verbose "Creating certificate: $Subject"
+-
+-    PKI\New-SelfSignedCertificate `
+-        -Type Custom `
+-        -Subject $Subject `
+-        -CertStoreLocation $store `
+-        -KeyAlgorithm RSA `
+-        -KeyLength $KeyLength `
+-        -KeyUsage DigitalSignature `
+-        -KeyExportPolicy NonExportable `
+-        -HashAlgorithm SHA256 `
+-        -NotAfter $NotAfter
+-}
+\ No newline at end of file
++& (Join-Path $PSScriptRoot '../library/certificates/New-SelfSignedSigningCertificate.ps1') @PSBoundParameters
+diff --git a/certificates/README-New-SelfSignedSigningCertificate.md b/certificates/README-New-SelfSignedSigningCertificate.md
+index 68402ed0e388ac77f2c6acd12c26f77938a73b80..73d5c6de123ae3d1b49231a9b28e7b81f63bcb6d 100644
+--- a/certificates/README-New-SelfSignedSigningCertificate.md
++++ b/certificates/README-New-SelfSignedSigningCertificate.md
+@@ -2,11 +2,11 @@
+ 
+ ## Description
+ 
+-Creates a self-signed RSA digital-signature certificate in the Windows personal certificate store. Requires PowerShell 7.5+, the PKI module and access to the selected store. Subject is an X.500 distinguished name; the default store is CurrentUser, default validity is six months, and the default key length is 2048 bits. Private keys are non-exportable. Existing matching subjects cause a terminating error unless AllowAdditionalCertificate is explicitly requested. Returns an X509Certificate2 on creation; a declined operation returns no certificate. The script does not register the certificate in Entra ID.
++Compatibility entry point. Delegates all parameters (including WhatIf and Confirm) to the canonical certificate fragment under library/certificates. Requires Windows PKI; does not create credentials during a dry run.
+ 
+ ## Samples
+ 
+-From the repository root, preview creation without creating a credential:
++From the repository root:
+ 
+ ```powershell
+ .\certificates\New-SelfSignedSigningCertificate.ps1 -Subject 'CN=GraphAutomation' -WhatIf
+diff --git a/concat.ps1 b/concat.ps1
+index 4b49abd669f41570a51a72d606adb61ee933907f..b5a6b22352d10a752b88478c34484bcd2cfdae36 100644
+--- a/concat.ps1
++++ b/concat.ps1
+@@ -1,111 +1,21 @@
+-[CmdletBinding()]
++#requires -Version 7.5
++[CmdletBinding(SupportsShouldProcess)]
+ param(
+-	[string]$OutputPath = 'repo-concat.txt'
++    [string]$OutputPath = 'repo-concat.txt',
++    [string]$Root = (Get-Location).ProviderPath,
++    [string[]]$Include = @(),
++    [string[]]$Exclude = @()
+ )
+-
+ $ErrorActionPreference = 'Stop'
+-
+-# $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+-$repoRoot = (Get-Location).ProviderPath
+-$outputFullPath = if ([System.IO.Path]::IsPathRooted($OutputPath)) {
+-	[System.IO.Path]::GetFullPath($OutputPath)
+-} else {
+-	[System.IO.Path]::GetFullPath((Join-Path $repoRoot $OutputPath))
+-}
+-
+-$excludedDirectories = @(
+-	'.git', '.hg', '.svn', '.next', '.nuxt', '.output', '.turbo', '.cache',
+-	'.vite', '.pnpm', '.pnpm-store', '.vercel', '.netlify', '.angular',
+-	'.svelte-kit', '.serverless', 'node_modules', 'dist', 'dist-ssr', 'build',
+-	'coverage', 'vendor', 'bin', 'obj', 'tmp', 'temp', 'playwright-report',
+-	'test-results'
++Import-Module (Join-Path $PSScriptRoot 'library/internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
++$rootPath = Get-FragmentPath $Root -Existing
++$output = if ([IO.Path]::IsPathRooted($OutputPath)) { $OutputPath } else { Join-Path $rootPath $OutputPath }
++$policy = Read-FragmentJson (Join-Path $PSScriptRoot 'library/templates/concat/default.json')
++$files = @(
++    & (Join-Path $PSScriptRoot 'library/folders/actions/Get-TreeFile.ps1') -Root $rootPath -ExcludeDirectories $policy.excludedDirectories -ExcludeDirectoryContaining $policy.excludeDirectoryContaining |
++        & (Join-Path $PSScriptRoot 'library/concat/Select-ConcatFile.ps1') -Root $rootPath -Policy $policy -OutputPath $output -Include $Include -Exclude $Exclude
+ )
+-
+-$includedExtensions = @(
+-	'.astro', '.bat', '.c', '.cc', '.cjs', '.conf', '.config', '.cpp', '.cs',
+-	'.css', '.cts', '.dart', '.ex', '.exs', '.go', '.graphql', '.gradle',
+-	'.gql', '.h', '.hcl', '.hpp', '.html', '.ini', '.java', '.js', '.jsx',
+-	'.json', '.kt', '.kts', '.md', '.mjs', '.mts', '.php', '.properties',
+-	'.proto', '.ps1', '.psm1', '.py', '.rb', '.rs', '.scss', '.sh', '.sql',
+-	'.swift', '.svelte', '.tf', '.tfvars', '.toml', '.ts', '.tsx', '.txt',
+-	'.vue', '.xml', '.yaml', '.yml'
+-)
+-
+-$includedFileNames = @(
+-	'.dockerignore', '.editorconfig', '.gitattributes', '.gitignore', '.npmrc',
+-	'.nvmrc', '.prettierignore', '.env.example', '.env.sample', '.babelrc',
+-	'.eslintrc', '.prettierrc', '.stylelintrc', '.postcssrc', 'Dockerfile',
+-	'GNUmakefile', 'Makefile', 'CMakeLists.txt', 'Justfile', 'LICENSE',
+-	'NOTICE', 'Procfile', 'Brewfile', 'Gemfile', 'Rakefile', 'Vagrantfile'
+-)
+-
+-$excludedFileNames = @(
+-	'pnpm-lock.yaml', 'package-lock.json', 'yarn.lock', 'bun.lock', 'bun.lockb'
+-)
+-
+-$directories = New-Object 'System.Collections.Generic.Stack[string]'
+-$directories.Push($repoRoot)
+-$files = New-Object 'System.Collections.Generic.List[System.IO.FileInfo]'
+-
+-while ($directories.Count -gt 0) {
+-	$currentDirectory = $directories.Pop()
+-
+-	foreach ($entry in Get-ChildItem -LiteralPath $currentDirectory -Force) {
+-		if ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+-			continue
+-		}
+-
+-		if ($entry.PSIsContainer) {
+-			if ($excludedDirectories -notcontains $entry.Name) {
+-				$directories.Push($entry.FullName)
+-			}
+-			continue
+-		}
+-
+-		$isIncluded = ($includedExtensions -contains $entry.Extension) -or
+-			($includedFileNames -contains $entry.Name)
+-
+-		if ($isIncluded -and $excludedFileNames -notcontains $entry.Name -and
+-			$entry.FullName -ne $outputFullPath) {
+-			$files.Add($entry)
+-		}
+-	}
+-}
+-
+-$outputDirectory = Split-Path -Parent $outputFullPath
+-if ($outputDirectory) {
+-	New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
+-}
+-
+-$encoding = [System.Text.UTF8Encoding]::new($false)
+-$writer = [System.IO.StreamWriter]::new($outputFullPath, $false, $encoding)
+-$rootPrefix = $repoRoot.TrimEnd('\') + '\'
+-$orderedFiles = @($files | Sort-Object FullName)
+-
+-try {
+-	$writer.WriteLine('===== REPOSITORY CONTEXT =====')
+-	$writer.WriteLine("Included files: $($orderedFiles.Count)")
+-	$writer.WriteLine('Dependencies, generated output, and lockfiles are excluded.')
+-	$writer.WriteLine()
+-	$writer.WriteLine('===== FILE INDEX =====')
+-
+-	foreach ($file in $orderedFiles) {
+-		$relativePath = $file.FullName.Substring($rootPrefix.Length).Replace('\', '/')
+-		$writer.WriteLine($relativePath)
+-	}
+-
+-	$writer.WriteLine('===== END FILE INDEX =====')
+-	$writer.WriteLine()
+-
+-	foreach ($file in $orderedFiles) {
+-		$relativePath = $file.FullName.Substring($rootPrefix.Length).Replace('\', '/')
+-		$writer.WriteLine("===== BEGIN FILE: $relativePath =====")
+-		$writer.WriteLine([System.IO.File]::ReadAllText($file.FullName))
+-		$writer.WriteLine("===== END FILE: $relativePath =====")
+-		$writer.WriteLine()
+-	}
+-} finally {
+-	$writer.Dispose()
+-}
+-
+-Write-Output ("Wrote {0} files to {1}" -f $files.Count, $outputFullPath)
++$parameters = @{ Root = $rootPath; Paths = $files; OutputPath = $output; WhatIf = $WhatIfPreference }
++if ($PSBoundParameters.ContainsKey('Confirm')) { $parameters.Confirm = $PSBoundParameters.Confirm }
++$result = & (Join-Path $PSScriptRoot 'library/concat/Write-ConcatFile.ps1') @parameters
++if ($null -ne $result) { "Wrote $($result.Count) files to $($result.Path)" }
+diff --git a/library/certificates/New-SelfSignedSigningCertificate.ps1 b/library/certificates/New-SelfSignedSigningCertificate.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b2a31955a8bf1b7f0f1812d6c43f1b615724f10
+--- /dev/null
++++ b/library/certificates/New-SelfSignedSigningCertificate.ps1
+@@ -0,0 +1,58 @@
++#Requires -Version 7.5
++#Requires -Modules PKI
++
++[CmdletBinding(SupportsShouldProcess)]
++[OutputType([System.Security.Cryptography.X509Certificates.X509Certificate2])]
++param(
++    [Parameter(Mandatory, Position = 0)]
++    [ValidateNotNullOrEmpty()]
++    [string]$Subject,
++
++    [ValidateSet('CurrentUser', 'LocalMachine')]
++    [string]$StoreLocation = 'CurrentUser',
++
++    [datetime]$NotAfter = (Get-Date).AddMonths(6),
++
++    [ValidateSet(2048, 3072, 4096)]
++    [int]$KeyLength = 2048,
++
++    [switch]$AllowAdditionalCertificate
++)
++
++$ErrorActionPreference = 'Stop'
++
++if ($NotAfter -le (Get-Date)) {
++    throw 'Certificate expiration must be in the future.'
++}
++
++$store = "Cert:\$StoreLocation\My"
++
++$distinguishedName =
++    [System.Security.Cryptography.X509Certificates.X500DistinguishedName]::new(
++        $Subject
++    )
++
++$existing = @(
++    Get-ChildItem -LiteralPath $store |
++        Where-Object { $_.Subject -eq $distinguishedName.Name }
++)
++
++if ($existing.Count -gt 0 -and -not $AllowAdditionalCertificate) {
++    throw "A certificate with subject '$Subject' already exists. Specify -AllowAdditionalCertificate for deliberate creation of another certificate."
++}
++
++if ($PSCmdlet.ShouldProcess("$store | $Subject", 'Create certificate')) {
++
++    Write-Verbose "Creating certificate: $Subject"
++
++    PKI\New-SelfSignedCertificate `
++        -Type Custom `
++        -Subject $Subject `
++        -CertStoreLocation $store `
++        -KeyAlgorithm RSA `
++        -KeyLength $KeyLength `
++        -KeyUsage DigitalSignature `
++        -KeyExportPolicy NonExportable `
++        -HashAlgorithm SHA256 `
++        -NotAfter $NotAfter
++}
+diff --git a/library/certificates/README-New-SelfSignedSigningCertificate.md b/library/certificates/README-New-SelfSignedSigningCertificate.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..9f97578803fd1dcf251d0ab658afbf4de4e51b72
+--- /dev/null
++++ b/library/certificates/README-New-SelfSignedSigningCertificate.md
+@@ -0,0 +1,13 @@
++# New-SelfSignedSigningCertificate.ps1
++
++## Description
++
++Creates a self-signed RSA digital-signature certificate in the Windows personal certificate store. Requires PowerShell 7.5+, the PKI module and access to the selected store. Subject is an X.500 distinguished name; the default store is CurrentUser, default validity is six months, and the default key length is 2048 bits. Private keys are non-exportable. Existing matching subjects cause a terminating error unless AllowAdditionalCertificate is explicitly requested. Returns an X509Certificate2 on creation; a declined operation returns no certificate. The script does not register the certificate in Entra ID.
++
++## Samples
++
++From the repository root, preview creation without creating a credential:
++
++```powershell
++.\library\certificates\New-SelfSignedSigningCertificate.ps1 -Subject 'CN=GraphAutomation' -WhatIf
++```
+diff --git a/library/certificates/README.md b/library/certificates/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..51ae3dd7e11ae0423bbfaa24eaec336ee77dc1ae
+--- /dev/null
++++ b/library/certificates/README.md
+@@ -0,0 +1,6 @@
++# Certificates
++
++[New-SelfSignedSigningCertificate.ps1](README-New-SelfSignedSigningCertificate.md)
++is a Windows PKI fragment for non-exportable RSA signing certificates. The
++old root path delegates here. Creating credentials requires explicit approval;
++the library does not register certificates with Entra ID.
+diff --git a/library/concat/README-Select-ConcatFile.md b/library/concat/README-Select-ConcatFile.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..c0775ed1cd2ad1edadb2614370b7a2d05c10b518
+--- /dev/null
++++ b/library/concat/README-Select-ConcatFile.md
+@@ -0,0 +1,16 @@
++# Select-ConcatFile.ps1
++
++## Description
++
++Filters an absolute-path pipeline relative to Root using a version-1 concat policy. Include and Exclude are wildcard patterns on normalized relative paths. Include only narrows the allowlist; policy denies take precedence. OutputPath and linked files are excluded. Use Get-TreeFile with policy directory rules before selection; path/name filtering cannot detect secrets embedded in source.
++
++## Samples
++
++From the repository root:
++
++```powershell
++$policy = Get-Content .\library\templates\concat\default.json -Raw | ConvertFrom-Json -AsHashtable
++$root = 'C:\src\graph'
++.\library\folders\actions\Get-TreeFile.ps1 -Root $root -ExcludeDirectories $policy.excludedDirectories -ExcludeDirectoryContaining $policy.excludeDirectoryContaining |
++    .\library\concat\Select-ConcatFile.ps1 -Root $root -Policy $policy -Include '*.ps1'
++```
+diff --git a/library/concat/README-Write-ConcatFile.md b/library/concat/README-Write-ConcatFile.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..8dab2326bbedcfb9ee92cea1dac006561d9e1621
+--- /dev/null
++++ b/library/concat/README-Write-ConcatFile.md
+@@ -0,0 +1,13 @@
++# Write-ConcatFile.ps1
++
++## Description
++
++Writes the explicitly selected Paths (possibly empty) under Root to OutputPath. Verifies containment, uniqueness and linked path components, sorts by relative path, preserves the snapshot format and writes UTF-8 without BOM through a same-directory temporary file. Returns a Path/Count record only on success. Refuses overwriting unrelated files. Use the filter fragment before writing; single-writer operation, not a secret scanner.
++
++## Samples
++
++From the repository root:
++
++```powershell
++.\library\concat\Write-ConcatFile.ps1 -Root 'C:\src\graph' -Paths @('C:\src\graph\package.json') -OutputPath 'C:\src\graph\repo-concat.txt' -WhatIf
++```
+diff --git a/library/concat/README.md b/library/concat/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..833e97584b51071a033eacacdf8e95b8c6b219f1
+--- /dev/null
++++ b/library/concat/README.md
+@@ -0,0 +1,6 @@
++# Concat
++
++[Traversal](../folders/actions/README-Get-TreeFile.md) emits paths.
++[Selection](README-Select-ConcatFile.md) applies the default policy and caller
++filters. [Writing](README-Write-ConcatFile.md) validates explicit paths and
++writes a snapshot. The root composition is [concat.ps1](../../README-concat.md).
+diff --git a/library/concat/Select-ConcatFile.ps1 b/library/concat/Select-ConcatFile.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..057ca17e7762ff61e8600ff15de5b8e26107b7fa
+--- /dev/null
++++ b/library/concat/Select-ConcatFile.ps1
+@@ -0,0 +1,40 @@
++#requires -Version 7.5
++[CmdletBinding()]
++[OutputType([string])]
++param(
++    [Parameter(Mandatory, ValueFromPipeline)][string]$Path,
++    [Parameter(Mandatory)][string]$Root,
++    [Parameter(Mandatory)][System.Collections.IDictionary]$Policy,
++    [string]$OutputPath,
++    [string[]]$Include = @(),
++    [string[]]$Exclude = @()
++)
++begin {
++    $ErrorActionPreference = 'Stop'
++    Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
++    $rootPath = Get-FragmentPath $Root -Existing
++    $output = if ($OutputPath) { Get-FragmentPath $OutputPath }
++    if ($Policy.schemaVersion -ne 1) { throw 'Unsupported concat policy version.' }
++    foreach ($key in @('includedExtensions', 'includedFileNames', 'excludedFileNames', 'excludedPatterns')) {
++        if ($Policy[$key] -isnot [array]) { throw "Invalid concat policy property: $key" }
++    }
++}
++process {
++    $full = Get-FragmentPath $Path -Existing
++    $relative = Get-FragmentRelativePath -Root $rootPath -Path $full
++    $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
++    $item = Get-Item -LiteralPath $full -Force
++    $eligible = -not $item.PSIsContainer -and
++        -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
++        -not [string]::Equals($full, $output, $comparison) -and
++        ($item.Extension -in $Policy.includedExtensions -or $item.Name -in $Policy.includedFileNames) -and
++        $item.Name -notin $Policy.excludedFileNames
++    if ($eligible) {
++        $denied = @(foreach ($pattern in $Policy.excludedPatterns) { if ($item.Name -like $pattern) { $pattern } })
++        $omitted = @(foreach ($pattern in $Exclude) { if ($relative -like $pattern) { $pattern } })
++        $included = @(foreach ($pattern in $Include) { if ($relative -like $pattern) { $pattern } })
++        if ($denied.Count -eq 0 -and $omitted.Count -eq 0 -and ($Include.Count -eq 0 -or $included.Count -gt 0)) {
++            $full
++        }
++    }
++}
+diff --git a/library/concat/Write-ConcatFile.ps1 b/library/concat/Write-ConcatFile.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..ec3d2c558c4fc84245a2c395095df0dd1880b9dc
+--- /dev/null
++++ b/library/concat/Write-ConcatFile.ps1
+@@ -0,0 +1,64 @@
++#requires -Version 7.5
++[CmdletBinding(SupportsShouldProcess)]
++param(
++    [Parameter(Mandatory)][string]$Root,
++    [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Paths,
++    [Parameter(Mandatory)][string]$OutputPath
++)
++$ErrorActionPreference = 'Stop'
++Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
++$rootPath = Get-FragmentPath $Root -Existing
++$output = Get-FragmentPath $OutputPath
++$marker = '===== REPOSITORY CONTEXT ====='
++$comparison = if ($IsWindows) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
++$seen = [Collections.Generic.HashSet[string]]::new($comparison)
++$entries = @(foreach ($path in $Paths) {
++    $full = Get-FragmentPath $path -Existing
++    $relative = Get-FragmentRelativePath -Root $rootPath -Path $full -RejectLinks
++    if (-not [IO.File]::Exists($full) -or $comparison.Equals($full, $output) -or -not $seen.Add($full)) {
++        throw "Invalid, duplicate or output source: $full"
++    }
++    [pscustomobject]@{ Path = $full; Relative = $relative }
++})
++$index = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
++foreach ($entry in $entries) { $index.Add($entry.Relative, $entry.Path) }
++$ordered = [string[]]@($index.Keys)
++[Array]::Sort($ordered, [StringComparer]::Ordinal)
++if ([IO.File]::Exists($output)) {
++    $existing = [IO.File]::OpenText($output)
++    try { if ($existing.ReadLine() -cne $marker) { throw "Refusing to overwrite a non-concat file: $output" } }
++    finally { $existing.Dispose() }
++}
++if ($PSCmdlet.ShouldProcess($output, 'Write repository concatenation')) {
++    $parent = [IO.Path]::GetDirectoryName($output)
++    $null = [IO.Directory]::CreateDirectory($parent)
++    $temporary = Join-Path $parent ([IO.Path]::GetRandomFileName())
++    $created = $false
++    try {
++        $stream = [IO.File]::Open($temporary, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
++        $created = $true
++        try {
++            $writer = [IO.StreamWriter]::new($stream, [Text.UTF8Encoding]::new($false))
++            try {
++                $writer.WriteLine($marker)
++                $writer.WriteLine("Included files: $($ordered.Count)")
++                $writer.WriteLine('Dependencies, generated output, and lockfiles are excluded.')
++                $writer.WriteLine()
++                $writer.WriteLine('===== FILE INDEX =====')
++                foreach ($relative in $ordered) { $writer.WriteLine($relative) }
++                $writer.WriteLine('===== END FILE INDEX =====')
++                $writer.WriteLine()
++                foreach ($relative in $ordered) {
++                    $writer.WriteLine("===== BEGIN FILE: $relative =====")
++                    $writer.WriteLine([IO.File]::ReadAllText($index[$relative]))
++                    $writer.WriteLine("===== END FILE: $relative =====")
++                    $writer.WriteLine()
++                }
++            } finally { $writer.Dispose() }
++        } finally { $stream.Dispose() }
++        [IO.File]::Move($temporary, $output, $true)
++        [pscustomobject]@{ Path = $output; Count = $ordered.Count }
++    } finally {
++        if ($created -and [IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }
++    }
++}
+diff --git a/library/dotnet/Projects/Build-DotNetProject.ps1 b/library/dotnet/Projects/Build-DotNetProject.ps1
+index 6855319dca205d9ed56ec8de93b177c9e7208378..5188714ceea34d5bac29e19e5f1d424e91fa7b74 100644
+--- a/library/dotnet/Projects/Build-DotNetProject.ps1
++++ b/library/dotnet/Projects/Build-DotNetProject.ps1
+@@ -7,7 +7,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/dotnet/Projects/New-DotNetProject.ps1 b/library/dotnet/Projects/New-DotNetProject.ps1
+index 198d576aac512fbdb23cf60db0b28efa6d172258..b0d9b71fbbdb4479f40189fb2607528bd0e95631 100644
+--- a/library/dotnet/Projects/New-DotNetProject.ps1
++++ b/library/dotnet/Projects/New-DotNetProject.ps1
+@@ -11,7 +11,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/dotnet/Projects/New-DotNetTestProject.ps1 b/library/dotnet/Projects/New-DotNetTestProject.ps1
+index 0ecf2f19a8663665073cd9a9258f6497c569aa01..451727040623606b09bc86d426d9b04f6c984a7b 100644
+--- a/library/dotnet/Projects/New-DotNetTestProject.ps1
++++ b/library/dotnet/Projects/New-DotNetTestProject.ps1
+@@ -8,7 +8,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/dotnet/Projects/Nuget/Add-NuGetPackage.ps1 b/library/dotnet/Projects/Nuget/Add-NuGetPackage.ps1
+index 18e75881cecf7e1153ea19d0a358b55369013a8a..ab1a607a0d0bc6db24336c1b7bafefe686c17a2a 100644
+--- a/library/dotnet/Projects/Nuget/Add-NuGetPackage.ps1
++++ b/library/dotnet/Projects/Nuget/Add-NuGetPackage.ps1
+@@ -9,7 +9,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/dotnet/Projects/Nuget/Get-NuGetPackage.ps1 b/library/dotnet/Projects/Nuget/Get-NuGetPackage.ps1
+index b42adde55aa08ca49ef7e82990c874f2e2079e4c..438f29f7089cf9a96700515a9c9fe05ad9d3cc71 100644
+--- a/library/dotnet/Projects/Nuget/Get-NuGetPackage.ps1
++++ b/library/dotnet/Projects/Nuget/Get-NuGetPackage.ps1
+@@ -8,7 +8,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/dotnet/Projects/Nuget/Remove-NuGetPackage.ps1 b/library/dotnet/Projects/Nuget/Remove-NuGetPackage.ps1
+index 7f4b841f4600daf3beefd6f03411edf4ceb1667e..6d559d6f5fa8d66730fe9b6a8d76a6cbb6e00ec3 100644
+--- a/library/dotnet/Projects/Nuget/Remove-NuGetPackage.ps1
++++ b/library/dotnet/Projects/Nuget/Remove-NuGetPackage.ps1
+@@ -7,7 +7,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/dotnet/Projects/References/Add-DotNetProjectReference.ps1 b/library/dotnet/Projects/References/Add-DotNetProjectReference.ps1
+index f4c267d84167d5763319d6d4a973a87088f84b55..34c4545a1411683f8a2e642f996b9a2368fe69ab 100644
+--- a/library/dotnet/Projects/References/Add-DotNetProjectReference.ps1
++++ b/library/dotnet/Projects/References/Add-DotNetProjectReference.ps1
+@@ -7,7 +7,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/dotnet/Projects/References/Get-DotNetProjectReference.ps1 b/library/dotnet/Projects/References/Get-DotNetProjectReference.ps1
+index 589e4253c9d811201b8872110d8753bd96a07a53..4fb45df8508d429c13779e1772ecf527c28900b4 100644
+--- a/library/dotnet/Projects/References/Get-DotNetProjectReference.ps1
++++ b/library/dotnet/Projects/References/Get-DotNetProjectReference.ps1
+@@ -6,7 +6,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/dotnet/Projects/References/Remove-DotNetProjectReference.ps1 b/library/dotnet/Projects/References/Remove-DotNetProjectReference.ps1
+index 5b3e6dfdd48a550c91cfe0e6f632e635aef241d2..0f06e36aad631ac58a0d62a867de22ba0ddc5689 100644
+--- a/library/dotnet/Projects/References/Remove-DotNetProjectReference.ps1
++++ b/library/dotnet/Projects/References/Remove-DotNetProjectReference.ps1
+@@ -7,7 +7,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/dotnet/Projects/Test-DotNetProject.ps1 b/library/dotnet/Projects/Test-DotNetProject.ps1
+index 48389c29d4bf96225ee000a41d30a02bda5bec59..71d52dc06e9a60db056846959bcb0c9b992425f2 100644
+--- a/library/dotnet/Projects/Test-DotNetProject.ps1
++++ b/library/dotnet/Projects/Test-DotNetProject.ps1
+@@ -7,7 +7,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/dotnet/Solution/Add-DotNetSolutionProject.ps1 b/library/dotnet/Solution/Add-DotNetSolutionProject.ps1
+index 6653cb6b990619ec4bafc4546dd5866b605e0b25..1972cb7fa9a6c4dd2f91b7acc38d482ab485a5fc 100644
+--- a/library/dotnet/Solution/Add-DotNetSolutionProject.ps1
++++ b/library/dotnet/Solution/Add-DotNetSolutionProject.ps1
+@@ -8,7 +8,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/dotnet/Solution/Get-DotNetSolutionProject.ps1 b/library/dotnet/Solution/Get-DotNetSolutionProject.ps1
+index 639e7d5567176b841b250908e55cda13617cf04a..f788e0dce62a809e2823ac28f8c3aae7294da508 100644
+--- a/library/dotnet/Solution/Get-DotNetSolutionProject.ps1
++++ b/library/dotnet/Solution/Get-DotNetSolutionProject.ps1
+@@ -7,7 +7,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/dotnet/Solution/New-DotNetSolution.ps1 b/library/dotnet/Solution/New-DotNetSolution.ps1
+index f576b6f4fc392295afe3679d77fcbd7d8234b5f2..e725769136249a27afa2bc16ad331ec512409197 100644
+--- a/library/dotnet/Solution/New-DotNetSolution.ps1
++++ b/library/dotnet/Solution/New-DotNetSolution.ps1
+@@ -6,7 +6,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/dotnet/Solution/Remove-DotNetSolutionProject.ps1 b/library/dotnet/Solution/Remove-DotNetSolutionProject.ps1
+index b8dfdb00ca7f29644098f35f957ee528b8ee0b2e..ae2b4a23729f819c2b9589ab7de10dbf61214db8 100644
+--- a/library/dotnet/Solution/Remove-DotNetSolutionProject.ps1
++++ b/library/dotnet/Solution/Remove-DotNetSolutionProject.ps1
+@@ -7,7 +7,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/folders/actions/Copy-File.ps1 b/library/folders/actions/Copy-File.ps1
+index 9352b05ef44b617cd10185194636f9bab56b182a..6887f3648af627f416fb04fa8305ca729377058a 100644
+--- a/library/folders/actions/Copy-File.ps1
++++ b/library/folders/actions/Copy-File.ps1
+@@ -8,7 +8,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/folders/actions/Get-File.ps1 b/library/folders/actions/Get-File.ps1
+index f4ceab32690fa4b90eda9a0876f96a62973ce57a..bd58cff7712e71c8879cd66c800577d63b670f53 100644
+--- a/library/folders/actions/Get-File.ps1
++++ b/library/folders/actions/Get-File.ps1
+@@ -8,7 +8,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/folders/actions/Get-Folder.ps1 b/library/folders/actions/Get-Folder.ps1
+index dc810018d6315e155997190e3aa4b9f78dbe7d4a..b6f71120befbb3ed111a1de68317c27c517771bc 100644
+--- a/library/folders/actions/Get-Folder.ps1
++++ b/library/folders/actions/Get-Folder.ps1
+@@ -8,7 +8,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/folders/actions/Get-TreeFile.ps1 b/library/folders/actions/Get-TreeFile.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..cd17f0fa2260604622c103e07b53f36ef23d3996
+--- /dev/null
++++ b/library/folders/actions/Get-TreeFile.ps1
+@@ -0,0 +1,45 @@
++#requires -Version 7.5
++[CmdletBinding()]
++[OutputType([string])]
++param(
++    [Parameter(Mandatory, Position = 0, ValueFromPipeline)][string]$Root,
++    [string[]]$ExcludeDirectories = @(),
++    [string[]]$ExcludeDirectoryContaining = @()
++)
++begin {
++    $ErrorActionPreference = 'Stop'
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
++}
++process {
++    $directory = Get-FragmentPath $Root -Existing
++    $rootItem = Get-Item -LiteralPath $directory -Force
++    if (-not $rootItem.PSIsContainer -or ($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
++        throw "Expected an unlinked directory: $directory"
++    }
++    $pending = [Collections.Generic.Stack[string]]::new()
++    $files = [Collections.Generic.List[string]]::new()
++    $pending.Push($directory)
++    while ($pending.Count -gt 0) {
++        $current = $pending.Pop()
++        $entries = @(Get-ChildItem -LiteralPath $current -Force)
++        $excluded = $false
++        if ($current -cne $directory) {
++            foreach ($entry in $entries) {
++                if ($entry.PSIsContainer) { continue }
++                foreach ($pattern in $ExcludeDirectoryContaining) {
++                    if ($entry.Name -like $pattern) { $excluded = $true; break }
++                }
++                if ($excluded) { break }
++            }
++        }
++        if ($excluded) { continue }
++        foreach ($entry in $entries) {
++            if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
++            if ($entry.PSIsContainer) {
++                if ($entry.Name -notin $ExcludeDirectories) { $pending.Push($entry.FullName) }
++            } else { $files.Add($entry.FullName) }
++        }
++    }
++    $files.Sort([StringComparer]::Ordinal)
++    $files.ToArray()
++}
+diff --git a/library/folders/actions/Insert-File.ps1 b/library/folders/actions/Insert-File.ps1
+index 48f52051589e56aafdc86a4cb94c4bba3e01d134..31135fafba2755ae4b8206106b6eb12fdf6dde7d 100644
+--- a/library/folders/actions/Insert-File.ps1
++++ b/library/folders/actions/Insert-File.ps1
+@@ -8,7 +8,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/folders/actions/Invoke-SubFolders.ps1 b/library/folders/actions/Invoke-SubFolders.ps1
+index 67eff74f382a009ff016d0d6019f3058b6763d94..1f3fd2478a92c0ef74cda1efaffef5055779c857 100644
+--- a/library/folders/actions/Invoke-SubFolders.ps1
++++ b/library/folders/actions/Invoke-SubFolders.ps1
+@@ -9,7 +9,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/folders/actions/New-File.ps1 b/library/folders/actions/New-File.ps1
+index a352b4b3ca6b019622b26fa1d098c8a60fb0a269..a68a61e20f0df8e3d7428d90ac572a7316cbc022 100644
+--- a/library/folders/actions/New-File.ps1
++++ b/library/folders/actions/New-File.ps1
+@@ -6,7 +6,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/folders/actions/New-Folder.ps1 b/library/folders/actions/New-Folder.ps1
+index fecec44584d645e20808ed2dc1c18c6dbaeac348..6b024b05b7f678a56bd4d3b19a48317607fedd10 100644
+--- a/library/folders/actions/New-Folder.ps1
++++ b/library/folders/actions/New-Folder.ps1
+@@ -6,7 +6,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/folders/actions/README-Get-TreeFile.md b/library/folders/actions/README-Get-TreeFile.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..4db37bffad9bc8d8c73e5f064745842911743074
+--- /dev/null
++++ b/library/folders/actions/README-Get-TreeFile.md
+@@ -0,0 +1,13 @@
++# Get-TreeFile.ps1
++
++## Description
++
++Returns absolute file paths in ordinal order per root, including hidden files. ExcludeDirectories prunes exact directory names; ExcludeDirectoryContaining accepts filename wildcard markers to prune descendant directories before descent. Does not follow reparse points and rejects a linked root. Does not read file content.
++
++## Samples
++
++From the repository root:
++
++```powershell
++.\library\folders\actions\Get-TreeFile.ps1 -Root 'C:\src\graph' -ExcludeDirectories node_modules,bin,obj
++```
+diff --git a/library/folders/actions/Remove-File.ps1 b/library/folders/actions/Remove-File.ps1
+index ca9601bf6f25eca5ebaf1dac773ce0f598f677a8..5883eed3551e139b774a503a019605832d553e4d 100644
+--- a/library/folders/actions/Remove-File.ps1
++++ b/library/folders/actions/Remove-File.ps1
+@@ -6,7 +6,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/folders/actions/Remove-Folder.ps1 b/library/folders/actions/Remove-Folder.ps1
+index b5009c3e501827e2e907e3599c86c1a45a59125e..b00644108f7de1bc337b8ad552cbbe0bd4b1704c 100644
+--- a/library/folders/actions/Remove-Folder.ps1
++++ b/library/folders/actions/Remove-Folder.ps1
+@@ -7,7 +7,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/folders/actions/Test-FileSystemPath.ps1 b/library/folders/actions/Test-FileSystemPath.ps1
+index f5f0b194b061c1be3d313c5bf93ae79582afca6b..4a9d50e1ec55e1c502d14f5bdc4c9ab1cce1354b 100644
+--- a/library/folders/actions/Test-FileSystemPath.ps1
++++ b/library/folders/actions/Test-FileSystemPath.ps1
+@@ -7,7 +7,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/folders/json/Get-JsonValue.ps1 b/library/folders/json/Get-JsonValue.ps1
+index 3bfd6684023f02663a3200d63471c996ba8edd84..421c553851cad3ffe179555b53088e7912ade803 100644
+--- a/library/folders/json/Get-JsonValue.ps1
++++ b/library/folders/json/Get-JsonValue.ps1
+@@ -8,7 +8,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/folders/json/New-JsonFile.ps1 b/library/folders/json/New-JsonFile.ps1
+index ec98616fc74ff83d065700b8be977f15d6c23061..336f94e2cf26a042c23eb89918a2fe7d868d46ab 100644
+--- a/library/folders/json/New-JsonFile.ps1
++++ b/library/folders/json/New-JsonFile.ps1
+@@ -7,7 +7,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/folders/json/Read-JsonFile.ps1 b/library/folders/json/Read-JsonFile.ps1
+index ac42c14bb8612c1455d845b7cc168e26747d58bf..cb76cd0e0a7b7f53d524520753ab4932575abb5a 100644
+--- a/library/folders/json/Read-JsonFile.ps1
++++ b/library/folders/json/Read-JsonFile.ps1
+@@ -6,7 +6,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process { Read-FragmentJson -Path $Path }
+diff --git a/library/folders/json/Remove-JsonValue.ps1 b/library/folders/json/Remove-JsonValue.ps1
+index fc9dc1663e00eebb824c7688251d227076aa1c54..2a5efaefcd810409e0435a5c8aabd1709c04bc07 100644
+--- a/library/folders/json/Remove-JsonValue.ps1
++++ b/library/folders/json/Remove-JsonValue.ps1
+@@ -7,7 +7,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/folders/json/Set-JsonValue.ps1 b/library/folders/json/Set-JsonValue.ps1
+index 99a4583f70adf4c3e019bbeef9f4515134a9c1d7..95ac75ac2cfe1f729be5c378886cd7a618d5beb6 100644
+--- a/library/folders/json/Set-JsonValue.ps1
++++ b/library/folders/json/Set-JsonValue.ps1
+@@ -9,7 +9,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/folders/json/Test-JsonValue.ps1 b/library/folders/json/Test-JsonValue.ps1
+index a361a48b9ec7498319fb1060f190ca012f8c3ac9..9106ded09644bde1cc72a3f0dec1bb2b23e12a53 100644
+--- a/library/folders/json/Test-JsonValue.ps1
++++ b/library/folders/json/Test-JsonValue.ps1
+@@ -7,7 +7,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/internal/Fragments/FileSystem/Paths/Get-FragmentRelativePath.ps1 b/library/internal/Fragments/FileSystem/Paths/Get-FragmentRelativePath.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..e67cf9382da1d05a1b38eb30dfb1f0e9dea6ce75
+--- /dev/null
++++ b/library/internal/Fragments/FileSystem/Paths/Get-FragmentRelativePath.ps1
+@@ -0,0 +1,26 @@
++function Get-FragmentRelativePath {
++    [CmdletBinding()]
++    param(
++        [Parameter(Mandatory)][string]$Root,
++        [Parameter(Mandatory)][string]$Path,
++        [switch]$RejectLinks
++    )
++    $directory = Get-FragmentPath $Root -Existing
++    $file = Get-FragmentPath $Path -Existing
++    $relative = [IO.Path]::GetRelativePath($directory, $file)
++    if ($relative -eq '.' -or [IO.Path]::IsPathRooted($relative) -or
++        ($relative -split '[\\/]')[0] -eq '..') {
++        throw "Path is not contained in root '$directory': $file"
++    }
++    $normalized = $relative.Replace([IO.Path]::DirectorySeparatorChar, '/')
++    if ($RejectLinks) {
++        $current = $directory
++        foreach ($segment in @('') + ($normalized -split '/')) {
++            if ($segment) { $current = Join-Path $current $segment }
++            if ((Get-Item -LiteralPath $current -Force -ErrorAction Stop).Attributes -band [IO.FileAttributes]::ReparsePoint) {
++                throw "Linked path: $current"
++            }
++        }
++    }
++    $normalized
++}
+diff --git a/library/internal/Fragments/FileSystem/Paths/README-Get-FragmentRelativePath.md b/library/internal/Fragments/FileSystem/Paths/README-Get-FragmentRelativePath.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..59c77a4f62618262236a4b323aaeb468431e96dd
+--- /dev/null
++++ b/library/internal/Fragments/FileSystem/Paths/README-Get-FragmentRelativePath.md
+@@ -0,0 +1,14 @@
++# Get-FragmentRelativePath.ps1
++
++## Description
++
++Returns a root-relative path with forward slash separators for two existing filesystem paths; rejects the root itself and paths outside it. Lexical containment by default; use -RejectLinks to reject linked root or descendant path components.
++
++## Samples
++
++From the repository root:
++
++```powershell
++Import-Module .\library\internal\Fragment.psm1
++Get-FragmentRelativePath -Root 'C:\src\graph' -Path 'C:\src\graph\package.json'
++```
+diff --git a/library/node/Get-NpmWorkspacePackage.ps1 b/library/node/Get-NpmWorkspacePackage.ps1
+index e5e707d56db15982040e397c3f87944213158f68..5c9e0c3e587d13ec518704b663c70925aa095144 100644
+--- a/library/node/Get-NpmWorkspacePackage.ps1
++++ b/library/node/Get-NpmWorkspacePackage.ps1
+@@ -7,7 +7,7 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ }
+ 
+ process {
+diff --git a/library/node/Install-NpmDependencies.ps1 b/library/node/Install-NpmDependencies.ps1
+index 1012a0fb29d8857ad608f102419ffd48710d0221..a34f6476f985bbf718d53b6ab54265272cfc564c 100644
+--- a/library/node/Install-NpmDependencies.ps1
++++ b/library/node/Install-NpmDependencies.ps1
+@@ -7,9 +7,9 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ 
+-    Import-Module (Join-Path $PSScriptRoot 'Internal/Npm.psm1') -DisableNameChecking -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot 'Internal/Npm.psd1') -DisableNameChecking -Verbose:$false -ErrorAction Stop
+     $jsonRoot = Join-Path $PSScriptRoot '../folders/json'
+ }
+ 
+diff --git a/library/node/Internal/Fragments/Package/Get-NpmManifestPath.ps1 b/library/node/Internal/Fragments/Package/Get-NpmManifestPath.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..bd3674b18a4b630935a3833e69023d35a41ef562
+--- /dev/null
++++ b/library/node/Internal/Fragments/Package/Get-NpmManifestPath.ps1
+@@ -0,0 +1,9 @@
++function Get-NpmManifestPath {
++    param([Parameter(Mandatory)][string]$Path)
++    $full = Get-FragmentPath $Path -Existing
++    if ([IO.Directory]::Exists($full)) { $full = Join-Path $full 'package.json' }
++    if ([IO.Path]::GetFileName($full) -cne 'package.json' -or -not [IO.File]::Exists($full)) {
++        throw "npm manifest not found: $full"
++    }
++    $full
++}
+diff --git a/library/node/Internal/Fragments/Package/README-Get-NpmManifestPath.md b/library/node/Internal/Fragments/Package/README-Get-NpmManifestPath.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..eb9c2e8d16ce87d1475195428101bafb27cc4493
+--- /dev/null
++++ b/library/node/Internal/Fragments/Package/README-Get-NpmManifestPath.md
+@@ -0,0 +1,14 @@
++# Get-NpmManifestPath.ps1
++
++## Description
++
++Resolves an existing package directory or package.json file to an absolute manifest path; throws otherwise.
++
++## Samples
++
++From the repository root:
++
++```powershell
++Import-Module .\library\node\Internal\Npm.psd1 -DisableNameChecking
++Get-NpmManifestPath -Path 'C:\src\example'
++```
+diff --git a/library/node/Internal/Fragments/Validation/Assert-NpmPackageName.ps1 b/library/node/Internal/Fragments/Validation/Assert-NpmPackageName.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..a159cd5e2974b687fc615a7e3318ea380fb668d2
+--- /dev/null
++++ b/library/node/Internal/Fragments/Validation/Assert-NpmPackageName.ps1
+@@ -0,0 +1,5 @@
++function Assert-NpmPackageName {
++    param([Parameter(Mandatory)][string]$Name)
++    if ($Name.Length -gt 214 -or $Name -cnotmatch '^(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$' -or
++        $Name -in @('node_modules', 'favicon.ico')) { throw "Invalid npm package name: $Name" }
++}
+diff --git a/library/node/Internal/Fragments/Validation/Assert-NpmWorkspaceName.ps1 b/library/node/Internal/Fragments/Validation/Assert-NpmWorkspaceName.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..f12ee3ba11f6964396d21ca24044da3772075b27
+--- /dev/null
++++ b/library/node/Internal/Fragments/Validation/Assert-NpmWorkspaceName.ps1
+@@ -0,0 +1,15 @@
++function Assert-NpmWorkspaceName {
++    param(
++        [Parameter(Mandatory)][string]$Root,
++        [Parameter(Mandatory)][string]$Name,
++        [Parameter(Mandatory)][string]$Target
++    )
++    $targetManifest = Join-Path $Target 'package.json'
++    $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
++    $manifests = @(& (Join-Path $PSScriptRoot '../../../Get-NpmWorkspacePackage.ps1') -Root $Root -IncludeRoot)
++    foreach ($manifest in $manifests) {
++        if ([string]::Equals($manifest, $targetManifest, $comparison)) { continue }
++        $package = Read-FragmentJson $manifest
++        if ($package['name'] -ceq $Name) { throw "Package name already exists in workspace: $Name ($manifest)" }
++    }
++}
+diff --git a/library/node/Internal/Fragments/Validation/README-Assert-NpmPackageName.md b/library/node/Internal/Fragments/Validation/README-Assert-NpmPackageName.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..9b1f886160323d5b46b9c18cf9400a3f9f75f584
+--- /dev/null
++++ b/library/node/Internal/Fragments/Validation/README-Assert-NpmPackageName.md
+@@ -0,0 +1,14 @@
++# Assert-NpmPackageName.ps1
++
++## Description
++
++Validates the existing npm package-name contract. No output on success; throws on invalid names.
++
++## Samples
++
++From the repository root:
++
++```powershell
++Import-Module .\library\node\Internal\Npm.psd1 -DisableNameChecking
++Assert-NpmPackageName -Name '@graph/example'
++```
+diff --git a/library/node/Internal/Fragments/Validation/README-Assert-NpmWorkspaceName.md b/library/node/Internal/Fragments/Validation/README-Assert-NpmWorkspaceName.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..f9044ee9a1139969ef4b0f41f0cdbd1aaa7025f3
+--- /dev/null
++++ b/library/node/Internal/Fragments/Validation/README-Assert-NpmWorkspaceName.md
+@@ -0,0 +1,14 @@
++# Assert-NpmWorkspaceName.ps1
++
++## Description
++
++Rejects a package name already used by another manifest in the workspace; ignores the supplied target. No success output.
++
++## Samples
++
++From the repository root:
++
++```powershell
++Import-Module .\library\node\Internal\Npm.psd1 -DisableNameChecking
++Assert-NpmWorkspaceName -Root 'C:\src\workspace' -Name 'example' -Target 'C:\src\workspace\packages\example'
++```
+diff --git a/library/node/Internal/Npm.psd1 b/library/node/Internal/Npm.psd1
+new file mode 100644
+index 0000000000000000000000000000000000000000..3f18a0db3758166a7c2ed31a059208af42ed5252
+--- /dev/null
++++ b/library/node/Internal/Npm.psd1
+@@ -0,0 +1,10 @@
++@{
++    RootModule = 'Npm.psm1'
++    ModuleVersion = '1.0.0'
++    GUID = '72370ad9-bcdf-479e-ad68-c0e44b573b70'
++    PowerShellVersion = '7.5'
++    FunctionsToExport = @('Assert-NpmPackageName', 'Get-NpmManifestPath', 'Assert-NpmWorkspaceName')
++    CmdletsToExport = @()
++    VariablesToExport = @()
++    AliasesToExport = @()
++}
+diff --git a/library/node/Internal/Npm.psm1 b/library/node/Internal/Npm.psm1
+index 2ef8038de94a764d9e0b46c90643144f611f1648..75d771c19371478d5045e36558c15449313c2a01 100644
+--- a/library/node/Internal/Npm.psm1
++++ b/library/node/Internal/Npm.psm1
+@@ -1,36 +1,9 @@
+ #requires -Version 7.5
+-Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++$ErrorActionPreference = 'Stop'
++Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ 
+-function Assert-NpmPackageName {
+-    param([Parameter(Mandatory)][string]$Name)
+-    if ($Name.Length -gt 214 -or $Name -cnotmatch '^(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$' -or
+-        $Name -in @('node_modules', 'favicon.ico')) { throw "Invalid npm package name: $Name" }
+-}
+-
+-function Get-NpmManifestPath {
+-    param([Parameter(Mandatory)][string]$Path)
+-    $full = Get-FragmentPath $Path -Existing
+-    if ([IO.Directory]::Exists($full)) { $full = Join-Path $full 'package.json' }
+-    if ([IO.Path]::GetFileName($full) -cne 'package.json' -or -not [IO.File]::Exists($full)) {
+-        throw "npm manifest not found: $full"
+-    }
+-    $full
+-}
+-
+-function Assert-NpmWorkspaceName {
+-    param(
+-        [Parameter(Mandatory)][string]$Root,
+-        [Parameter(Mandatory)][string]$Name,
+-        [Parameter(Mandatory)][string]$Target
+-    )
+-    $targetManifest = Join-Path $Target 'package.json'
+-    $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+-    $manifests = @(& (Join-Path $PSScriptRoot '../Get-NpmWorkspacePackage.ps1') -Root $Root -IncludeRoot)
+-    foreach ($manifest in $manifests) {
+-        if ([string]::Equals($manifest, $targetManifest, $comparison)) { continue }
+-        $package = Read-FragmentJson $manifest
+-        if ($package['name'] -ceq $Name) { throw "Package name already exists in workspace: $Name ($manifest)" }
+-    }
+-}
++. (Join-Path $PSScriptRoot 'Fragments/Validation/Assert-NpmPackageName.ps1')
++. (Join-Path $PSScriptRoot 'Fragments/Package/Get-NpmManifestPath.ps1')
++. (Join-Path $PSScriptRoot 'Fragments/Validation/Assert-NpmWorkspaceName.ps1')
+ 
+ Export-ModuleMember -Function Assert-NpmPackageName, Get-NpmManifestPath, Assert-NpmWorkspaceName
+diff --git a/library/node/Internal/README-Npm.md b/library/node/Internal/README-Npm.md
+index 5fc1de290395719983fd350002ece3554426071f..aee5c5f3f5733cf6b63240c865dc2af28a173ab0 100644
+--- a/library/node/Internal/README-Npm.md
++++ b/library/node/Internal/README-Npm.md
+@@ -2,15 +2,13 @@
+ 
+ ## Description
+ 
+-Exports shared npm validation helpers: Assert-NpmPackageName, Get-NpmManifestPath and Assert-NpmWorkspaceName. It validates package names, resolves a manifest from a folder or package.json and prevents conflicting workspace names. Public package scripts import it; it is not a command-line facade.
++Thin loader for the three npm internal functions. Npm.psd1 declares the exact exports. The loader imports the shared Fragment.psm1 helper module by a repository-relative path; it performs no resource mutation.
+ 
+ ## Samples
+ 
+-Run samples from the library root. Replace example paths with your own.
+-
+-### Resolve an existing module manifest
++From the repository root:
+ 
+ ```powershell
+-Import-Module .\node\Internal\Npm.psm1 -DisableNameChecking -Verbose:$false
+-Get-NpmManifestPath -Path C:\src\graph\packages\edge-module
++Import-Module .\library\node\Internal\Npm.psd1 -DisableNameChecking
++Assert-NpmPackageName -Name '@graph/example'
+ ```
+diff --git a/library/node/Invoke-NpmScript.ps1 b/library/node/Invoke-NpmScript.ps1
+index 45b09f814cdbe20c2c9bba0013445294e7c61fdf..b8d11d314240a1de2c553cc57ab57c67a6b61530 100644
+--- a/library/node/Invoke-NpmScript.ps1
++++ b/library/node/Invoke-NpmScript.ps1
+@@ -7,9 +7,9 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ 
+-    Import-Module (Join-Path $PSScriptRoot 'Internal/Npm.psm1') -DisableNameChecking -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot 'Internal/Npm.psd1') -DisableNameChecking -Verbose:$false -ErrorAction Stop
+     $jsonRoot = Join-Path $PSScriptRoot '../folders/json'
+ }
+ 
+diff --git a/library/node/New-NpmModule.ps1 b/library/node/New-NpmModule.ps1
+index 095643194a3d918d99afeaa3b00a68fd28df5cb8..287289fae01fc33ba28ac4772b9cf8555bdc272f 100644
+--- a/library/node/New-NpmModule.ps1
++++ b/library/node/New-NpmModule.ps1
+@@ -3,14 +3,16 @@
+ param(
+     [Parameter(Mandatory, Position = 0, ValueFromPipeline)][string]$Root,
+     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9._-]*$')][string]$Name,
+-    [string]$PackageName
++    [string]$PackageName,
++    [string]$Profile = 'module',
++    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$ProfileVersion = '1.0.0'
+ )
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ 
+-    Import-Module (Join-Path $PSScriptRoot 'Internal/Npm.psm1') -DisableNameChecking -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot 'Internal/Npm.psd1') -DisableNameChecking -Verbose:$false -ErrorAction Stop
+     $jsonRoot = Join-Path $PSScriptRoot '../folders/json'
+ }
+ 
+@@ -23,6 +25,6 @@ process {
+     $target = Join-Path $path "packages/$Name"
+     Assert-NpmWorkspaceName -Root $path -Name $effectiveName -Target $target
+     if ($PSCmdlet.ShouldProcess($target, "Initialize npm module $effectiveName")) {
+-        & (Join-Path $PSScriptRoot 'New-NpmPackage.ps1') -Path $target -Name $effectiveName -Kind Module -Verbose:($VerbosePreference -eq 'Continue')
++        & (Join-Path $PSScriptRoot 'New-NpmPackage.ps1') -Path $target -Name $effectiveName -Kind Module -Profile $Profile -ProfileVersion $ProfileVersion -Verbose:($VerbosePreference -eq 'Continue')
+     }
+ }
+diff --git a/library/node/New-NpmPackage.ps1 b/library/node/New-NpmPackage.ps1
+index 6ada7591f2cfa7a3a5157fb1a954bd726483c677..8ca2c6514e52f349e36b7dcb862f046e98436d9c 100644
+--- a/library/node/New-NpmPackage.ps1
++++ b/library/node/New-NpmPackage.ps1
+@@ -3,40 +3,35 @@
+ param(
+     [Parameter(Mandatory, Position = 0, ValueFromPipeline)][string]$Path,
+     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Name,
+-    [Parameter(Mandatory)][ValidateSet('Workspace', 'Program', 'Module')][string]$Kind
++    [Parameter(Mandatory)][ValidateSet('Workspace', 'Program', 'Module')][string]$Kind,
++    [string]$Profile,
++    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$ProfileVersion = '1.0.0'
+ )
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ 
+-    Import-Module (Join-Path $PSScriptRoot 'Internal/Npm.psm1') -DisableNameChecking -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot 'Internal/Npm.psd1') -DisableNameChecking -Verbose:$false -ErrorAction Stop
+     $jsonRoot = Join-Path $PSScriptRoot '../folders/json'
+ 
+     $repository = Split-Path -Parent $PSScriptRoot
+     $filesystem = Join-Path $repository 'folders/actions'
+-    $templateRoot = Join-Path $repository 'templates'
++    $getProfile = Join-Path $PSScriptRoot 'Templates/Get-NpmTemplateProfile.ps1'
+ }
+ 
+ process {
+     Assert-NpmPackageName $Name
+     $folder = Get-FragmentPath $Path
+-    $templateDirectory = switch ($Kind) {
+-        'Workspace' { Join-Path $templateRoot 'workspace' }
+-        'Program'   { Join-Path $templateRoot 'program' }
+-        'Module'    { Join-Path $templateRoot 'modules' }
+-    }
++    $profileId = if ($Profile) { $Profile } else { $Kind.ToLowerInvariant() }
++    $selected = & $getProfile -Id $profileId -Version $ProfileVersion
++    if ($selected.Kind -cne $Kind) { throw "Profile '$profileId' is not for kind '$Kind'." }
+     $manifest = Join-Path $folder 'package.json'
+-    $baseline = & (Join-Path $jsonRoot 'Read-JsonFile.ps1') -Path (Join-Path $templateDirectory 'package.json')
++    $baseline = & (Join-Path $jsonRoot 'Read-JsonFile.ps1') -Path $selected.ManifestPath
+     $baseline['name'] = $Name
+-
+-    $config = if ($Kind -eq 'Workspace') {
+-        Join-Path $templateRoot 'program/base.tsconfig.json'
+-    } else { Join-Path $templateDirectory 'tsconfig.json' }
+-    if (-not [IO.File]::Exists($config)) { throw "Missing TypeScript template: $config" }
+-
+-    $entry = Join-Path $templateDirectory 'index.ts'
+-    if ($Kind -ne 'Workspace' -and -not [IO.File]::Exists($entry)) { throw "Missing entry template: $entry" }
++    $config = $selected.ConfigPath
++    $entry = $selected.EntryPath
++    $configName = if ($Kind -eq 'Workspace') { 'base.tsconfig.json' } else { 'tsconfig.json' }
+ 
+     if (Test-Path -LiteralPath $manifest) {
+         $existing = & (Join-Path $jsonRoot 'Read-JsonFile.ps1') -Path $manifest
+@@ -53,7 +48,7 @@ process {
+             $null = & (Join-Path $jsonRoot 'New-JsonFile.ps1') -Path $manifest -Value $baseline -Verbose:$verbose
+         }
+         $null = & (Join-Path $filesystem 'Copy-File.ps1') -Path $config `
+-            -Destination (Join-Path $folder ([IO.Path]::GetFileName($config))) -Verbose:$verbose
++            -Destination (Join-Path $folder $configName) -Verbose:$verbose
+         if ($Kind -ne 'Workspace') {
+             foreach ($child in @('src', 'test')) {
+                 $null = & (Join-Path $filesystem 'New-Folder.ps1') -Path (Join-Path $folder $child) -Verbose:$verbose
+diff --git a/library/node/New-NpmProgram.ps1 b/library/node/New-NpmProgram.ps1
+index c115d65ed7eaf5d9534d5d382ca766a4639af21a..dd5057582d5114dc873059c37d656db692d4bcb2 100644
+--- a/library/node/New-NpmProgram.ps1
++++ b/library/node/New-NpmProgram.ps1
+@@ -7,9 +7,9 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ 
+-    Import-Module (Join-Path $PSScriptRoot 'Internal/Npm.psm1') -DisableNameChecking -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot 'Internal/Npm.psd1') -DisableNameChecking -Verbose:$false -ErrorAction Stop
+     $jsonRoot = Join-Path $PSScriptRoot '../folders/json'
+ }
+ 
+diff --git a/library/node/New-NpmWorkspace.ps1 b/library/node/New-NpmWorkspace.ps1
+index fdb25ef6e0ff18cf516e32e7a2458fc0737b1a77..b7825ea80cf38896fbd5b5bc27112d35d526547d 100644
+--- a/library/node/New-NpmWorkspace.ps1
++++ b/library/node/New-NpmWorkspace.ps1
+@@ -4,14 +4,16 @@ param(
+     [Parameter(Mandatory, Position = 0, ValueFromPipeline)][string]$Path,
+     [string]$Name,
+     [string]$ApplicationName = 'application',
+-    [string[]]$Modules = @()
++    [string[]]$Modules = @(),
++    [string]$ModuleProfile = 'module',
++    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$ModuleProfileVersion = '1.0.0'
+ )
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ 
+-    Import-Module (Join-Path $PSScriptRoot 'Internal/Npm.psm1') -DisableNameChecking -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot 'Internal/Npm.psd1') -DisableNameChecking -Verbose:$false -ErrorAction Stop
+     $jsonRoot = Join-Path $PSScriptRoot '../folders/json'
+ }
+ 
+@@ -30,13 +32,17 @@ process {
+             throw "Invalid or duplicate module name: $module"
+         }
+     }
++    if ($Modules.Count -gt 0) {
++        $profile = & (Join-Path $PSScriptRoot 'Templates/Get-NpmTemplateProfile.ps1') -Id $ModuleProfile -Version $ModuleProfileVersion
++        if ($profile.Kind -cne 'Module') { throw "Not a module profile: $ModuleProfile" }
++    }
+     if ($PSCmdlet.ShouldProcess($folder, 'Initialize npm workspace')) {
+         $verbose = $VerbosePreference -eq 'Continue'
+         $null = & (Join-Path $PSScriptRoot 'New-NpmPackage.ps1') -Path $folder -Name $workspaceName -Kind Workspace -Verbose:$verbose
+         $null = & (Join-Path $PSScriptRoot '../folders/actions/New-Folder.ps1') -Path (Join-Path $folder 'packages') -Verbose:$verbose
+         $null = & (Join-Path $PSScriptRoot 'New-NpmProgram.ps1') -Root $folder -Name $ApplicationName -Verbose:$verbose
+         foreach ($module in $Modules) {
+-            $null = & (Join-Path $PSScriptRoot 'New-NpmModule.ps1') -Root $folder -Name $module -Verbose:$verbose
++            $null = & (Join-Path $PSScriptRoot 'New-NpmModule.ps1') -Root $folder -Name $module -Profile $ModuleProfile -ProfileVersion $ModuleProfileVersion -Verbose:$verbose
+         }
+         $folder
+     }
+diff --git a/library/node/Package/Get-NpmDependency.ps1 b/library/node/Package/Get-NpmDependency.ps1
+index a16d657f416237130f88b86ed2da95ff28edb534..10629c6d97b7e76cdcb26b87f3e27ac06f730443 100644
+--- a/library/node/Package/Get-NpmDependency.ps1
++++ b/library/node/Package/Get-NpmDependency.ps1
+@@ -8,9 +8,9 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ 
+-    Import-Module (Join-Path $PSScriptRoot '../Internal/Npm.psm1') -DisableNameChecking -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../Internal/Npm.psd1') -DisableNameChecking -Verbose:$false -ErrorAction Stop
+     $jsonRoot = Join-Path $PSScriptRoot '../../folders/json'
+ }
+ 
+diff --git a/library/node/Package/Get-NpmPackageName.ps1 b/library/node/Package/Get-NpmPackageName.ps1
+index b02d10b143c64275cce686641804ee164484695a..b03bff17e104ad65e85392515d1db97d0c85f126 100644
+--- a/library/node/Package/Get-NpmPackageName.ps1
++++ b/library/node/Package/Get-NpmPackageName.ps1
+@@ -6,9 +6,9 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ 
+-    Import-Module (Join-Path $PSScriptRoot '../Internal/Npm.psm1') -DisableNameChecking -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../Internal/Npm.psd1') -DisableNameChecking -Verbose:$false -ErrorAction Stop
+     $jsonRoot = Join-Path $PSScriptRoot '../../folders/json'
+ }
+ 
+diff --git a/library/node/Package/Get-NpmScript.ps1 b/library/node/Package/Get-NpmScript.ps1
+index 258da03e89f38177cd00444e283d9e7b7fc9a56b..788cc429aec1a3d1daef55af4ea0076d8c21cc41 100644
+--- a/library/node/Package/Get-NpmScript.ps1
++++ b/library/node/Package/Get-NpmScript.ps1
+@@ -7,9 +7,9 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ 
+-    Import-Module (Join-Path $PSScriptRoot '../Internal/Npm.psm1') -DisableNameChecking -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../Internal/Npm.psd1') -DisableNameChecking -Verbose:$false -ErrorAction Stop
+     $jsonRoot = Join-Path $PSScriptRoot '../../folders/json'
+ }
+ 
+diff --git a/library/node/Package/Remove-NpmDependency.ps1 b/library/node/Package/Remove-NpmDependency.ps1
+index 6a6e177baa061f421ac5fe3f6816669653aadb0f..f4ca9a436dbd81ef0051d1af685ac9750b611ee4 100644
+--- a/library/node/Package/Remove-NpmDependency.ps1
++++ b/library/node/Package/Remove-NpmDependency.ps1
+@@ -8,9 +8,9 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ 
+-    Import-Module (Join-Path $PSScriptRoot '../Internal/Npm.psm1') -DisableNameChecking -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../Internal/Npm.psd1') -DisableNameChecking -Verbose:$false -ErrorAction Stop
+     $jsonRoot = Join-Path $PSScriptRoot '../../folders/json'
+ }
+ 
+diff --git a/library/node/Package/Remove-NpmScript.ps1 b/library/node/Package/Remove-NpmScript.ps1
+index fcbfee70355c050089504f1e4153b2f3606aa6e6..ba954335a5b27fd84b574f02ef81e6717d0ce2d2 100644
+--- a/library/node/Package/Remove-NpmScript.ps1
++++ b/library/node/Package/Remove-NpmScript.ps1
+@@ -7,9 +7,9 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ 
+-    Import-Module (Join-Path $PSScriptRoot '../Internal/Npm.psm1') -DisableNameChecking -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../Internal/Npm.psd1') -DisableNameChecking -Verbose:$false -ErrorAction Stop
+     $jsonRoot = Join-Path $PSScriptRoot '../../folders/json'
+ }
+ 
+diff --git a/library/node/Package/Set-NpmDependency.ps1 b/library/node/Package/Set-NpmDependency.ps1
+index d07fe74f94642371d52e560009c733025e04d73d..67e2f4c7e4604e0b8f489fbdb9a94b6db3dccc0d 100644
+--- a/library/node/Package/Set-NpmDependency.ps1
++++ b/library/node/Package/Set-NpmDependency.ps1
+@@ -9,9 +9,9 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ 
+-    Import-Module (Join-Path $PSScriptRoot '../Internal/Npm.psm1') -DisableNameChecking -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../Internal/Npm.psd1') -DisableNameChecking -Verbose:$false -ErrorAction Stop
+     $jsonRoot = Join-Path $PSScriptRoot '../../folders/json'
+ }
+ 
+diff --git a/library/node/Package/Set-NpmPackageName.ps1 b/library/node/Package/Set-NpmPackageName.ps1
+index 13af372e8d1a0f2ab76a15b58ba559f4c4f2caa5..b07a69cc9ef4f8080a7054a04875dd20e4539875 100644
+--- a/library/node/Package/Set-NpmPackageName.ps1
++++ b/library/node/Package/Set-NpmPackageName.ps1
+@@ -7,9 +7,9 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ 
+-    Import-Module (Join-Path $PSScriptRoot '../Internal/Npm.psm1') -DisableNameChecking -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../Internal/Npm.psd1') -DisableNameChecking -Verbose:$false -ErrorAction Stop
+     $jsonRoot = Join-Path $PSScriptRoot '../../folders/json'
+ }
+ 
+diff --git a/library/node/Package/Set-NpmScript.ps1 b/library/node/Package/Set-NpmScript.ps1
+index 5f8f202db3b072b30ea18a4c05db35e2f396512f..600369297805b027fc8d2145c5a9d9ecb3e303d6 100644
+--- a/library/node/Package/Set-NpmScript.ps1
++++ b/library/node/Package/Set-NpmScript.ps1
+@@ -8,9 +8,9 @@ param(
+ 
+ begin {
+     $ErrorActionPreference = 'Stop'
+-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+ 
+-    Import-Module (Join-Path $PSScriptRoot '../Internal/Npm.psm1') -DisableNameChecking -ErrorAction Stop
++    Import-Module (Join-Path $PSScriptRoot '../Internal/Npm.psd1') -DisableNameChecking -Verbose:$false -ErrorAction Stop
+     $jsonRoot = Join-Path $PSScriptRoot '../../folders/json'
+ }
+ 
+diff --git a/library/node/README-New-NpmModule.md b/library/node/README-New-NpmModule.md
+index 5e3463137cb9d96cfc38c1e494c3a331cc816831..44b7774f8d7909b618d75bae8db895cec5e636c3 100644
+--- a/library/node/README-New-NpmModule.md
++++ b/library/node/README-New-NpmModule.md
+@@ -4,6 +4,8 @@
+ 
+ Adds a named module under packages/ in a supported existing workspace. `-Name` is the folder name and optional `-PackageName` is the npm name (including scope). Checks workspace name conflicts and delegates template creation. Returns package.json path. Supports WhatIf.
+ 
++Optional -Profile and -ProfileVersion select a versioned Module template; defaults are module and 1.0.0.
++
+ ## Samples
+ 
+ Run samples from the library root. Replace example paths with your own.
+@@ -13,3 +15,9 @@ Run samples from the library root. Replace example paths with your own.
+ ```powershell
+ .\node\New-NpmModule.ps1 -Root C:\src\graph -Name edge-module -PackageName "@graph/edge-module"
+ ```
++
++### Select a versioned template profile
++
++```powershell
++.\node\New-NpmModule.ps1 -Root 'C:\src\workspace' -Name compact -Profile module-src-root -WhatIf
++```
+diff --git a/library/node/README-New-NpmPackage.md b/library/node/README-New-NpmPackage.md
+index 5de717d452629cf69dcc59ce76110ddb853433bb..e937853a5152fbfd8183d0576372f389b81bb94c 100644
+--- a/library/node/README-New-NpmPackage.md
++++ b/library/node/README-New-NpmPackage.md
+@@ -4,6 +4,8 @@
+ 
+ Initializes a template-backed Workspace, Program or Module package. The package name is bound to the manifest; appropriate TypeScript config and minimal src/index.ts are copied for non-workspace packages, plus src/test directories. Existing compatible files are preserved. Module and Program configurations require the shared base config at the expected relative workspace location. Returns package.json path. Supports WhatIf.
+ 
++Profiles are selected by -Profile and -ProfileVersion; absent Profile resolves the baseline profile for Kind. A profile changes only initial templates; existing files are preserved.
++
+ ## Samples
+ 
+ Run samples from the library root. Replace example paths with your own.
+@@ -13,3 +15,9 @@ Run samples from the library root. Replace example paths with your own.
+ ```powershell
+ .\node\New-NpmPackage.ps1 -Path C:\src\graph\packages\edge-abstract -Name "@graph/edge-abstract" -Kind Module
+ ```
++
++### Select a versioned template profile
++
++```powershell
++.\node\New-NpmPackage.ps1 -Path 'C:\src\workspace\packages\module' -Name module -Kind Module -Profile module-src-root -WhatIf
++```
+diff --git a/library/node/README-New-NpmWorkspace.md b/library/node/README-New-NpmWorkspace.md
+index 9e23ca5d15c3a25b28f6629f359244892157e50e..d3ce11c1243a706ebcf1afe65635e8a3f4e69dd0 100644
+--- a/library/node/README-New-NpmWorkspace.md
++++ b/library/node/README-New-NpmWorkspace.md
+@@ -4,6 +4,8 @@
+ 
+ Initializes a private npm workspace with root package.json, shared base.tsconfig.json, application/ and packages/. `-Modules` creates named modules, `-ApplicationName` and `-Name` override defaults. Preserves compatible existing configuration; no implicit npm install. Returns root directory. Supports WhatIf.
+ 
++Optional -ModuleProfile and -ModuleProfileVersion select the template for newly created modules. Invalid profiles are rejected before workspace creation.
++
+ ## Samples
+ 
+ Run samples from the library root. Replace example paths with your own.
+@@ -13,3 +15,9 @@ Run samples from the library root. Replace example paths with your own.
+ ```powershell
+ .\node\New-NpmWorkspace.ps1 -Path C:\src\graph -Name graph -Modules @("edge-abstract","edge-module")
+ ```
++
++### Select a versioned template profile
++
++```powershell
++.\node\New-NpmWorkspace.ps1 -Path 'C:\src\workspace' -Name workspace -Modules compact -ModuleProfile module-src-root -WhatIf
++```
+diff --git a/library/node/Templates/Get-NpmTemplateProfile.ps1 b/library/node/Templates/Get-NpmTemplateProfile.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..ec2b9cdfe81f4059e2847c046ee382a81977b1f9
+--- /dev/null
++++ b/library/node/Templates/Get-NpmTemplateProfile.ps1
+@@ -0,0 +1,76 @@
++#requires -Version 7.5
++[CmdletBinding()]
++param(
++    [ValidatePattern('^[a-z][a-z0-9-]*$')][string]$Id,
++    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.0.0',
++    [string]$TemplateRoot = (Join-Path $PSScriptRoot '../../templates')
++)
++
++$ErrorActionPreference = 'Stop'
++Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
++$root = Get-FragmentPath $TemplateRoot -Existing
++$catalog = Join-Path $root 'npm/profiles'
++if (-not [IO.Directory]::Exists($catalog)) { throw "Profile catalog not found: $catalog" }
++
++$seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
++$profiles = @(
++    foreach ($file in Get-ChildItem -LiteralPath $catalog -File -Filter '*.json' | Sort-Object Name -CaseSensitive) {
++        $profile = Read-FragmentJson $file.FullName
++        if ($profile.schemaVersion -ne 1 -or
++            $profile.id -isnot [string] -or $profile.id -cnotmatch '^[a-z][a-z0-9-]*$' -or
++            $profile.version -isnot [string] -or $profile.version -notmatch '^\d+\.\d+\.\d+$' -or
++            $profile.kind -cnotin @('Workspace', 'Program', 'Module') -or
++            $profile.description -isnot [string] -or [string]::IsNullOrWhiteSpace($profile.description)) {
++            throw "Invalid npm profile descriptor: $($file.FullName)"
++        }
++        if (-not $seen.Add("$($profile.id)@$($profile.version)")) {
++            throw "Duplicate npm profile: $($profile.id)@$($profile.version)"
++        }
++        $paths = @{}
++        foreach ($key in @('manifest', 'config', 'entry')) {
++            if (-not $profile.Contains($key)) { throw "Missing '$key': $($file.FullName)" }
++            $value = $profile[$key]
++            if ($key -eq 'entry' -and $profile.kind -eq 'Workspace' -and $null -eq $value) { continue }
++            if ($value -isnot [string] -or [string]::IsNullOrWhiteSpace($value) -or
++                [IO.Path]::IsPathRooted($value) -or ($value -split '[\\/]') -contains '..') {
++                throw "Invalid template path '$key': $($file.FullName)"
++            }
++            $path = Join-Path $root $value
++            if (-not [IO.File]::Exists($path)) {
++                throw "Template file missing or linked: $path"
++            }
++            $null = Get-FragmentRelativePath -Root $root -Path $path -RejectLinks
++            $paths[$key] = $path
++        }
++        $manifest = Read-FragmentJson $paths['manifest']
++        $config = Read-FragmentJson $paths['config']
++        if ($manifest.name -isnot [string] -or $config.compilerOptions -isnot [System.Collections.IDictionary]) {
++            throw "Invalid manifest or TypeScript config: $($file.FullName)"
++        }
++        if ($profile.kind -eq 'Workspace') {
++            if ($null -ne $profile.entry -or $manifest.workspaces -notcontains 'packages/*' -or
++                $manifest.workspaces -notcontains 'application') { throw "Invalid workspace profile: $($file.FullName)" }
++        } else {
++            $expectedBase = if ($profile.kind -eq 'Module') { '../../base.tsconfig.json' } else { '../base.tsconfig.json' }
++            if ($config.extends -cne $expectedBase -or $config.compilerOptions.rootDir -cnotin @('.', 'src') -or
++                $config.compilerOptions.outDir -cne 'dist') { throw "Invalid TypeScript profile layout: $($file.FullName)" }
++            if ($profile.kind -eq 'Module') {
++                $prefix = if ($config.compilerOptions.rootDir -eq '.') { './dist/src' } else { './dist' }
++                if ($manifest.exports['.'].types -cne "$prefix/index.d.ts" -or
++                    $manifest.exports['.'].default -cne "$prefix/index.js") {
++                    throw "Module exports do not match TypeScript output: $($file.FullName)"
++                }
++            }
++        }
++        [pscustomobject]@{
++            Id = $profile.id; Version = $profile.version; Kind = $profile.kind
++            Description = $profile.description; ManifestPath = $paths['manifest']
++            ConfigPath = $paths['config']; EntryPath = $paths['entry']
++        }
++    }
++)
++if ($profiles.Count -eq 0) { throw "Empty npm profile catalog: $catalog" }
++if (-not $Id) { $profiles; return }
++$selected = @($profiles | Where-Object { $_.Id -ceq $Id -and $_.Version -ceq $Version })
++if ($selected.Count -ne 1) { throw "Npm profile not found: $Id@$Version" }
++$selected[0]
+diff --git a/library/node/Templates/README-Get-NpmTemplateProfile.md b/library/node/Templates/README-Get-NpmTemplateProfile.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..e76a9bb4ec2c6e3eb127a3784511dd224c937df3
+--- /dev/null
++++ b/library/node/Templates/README-Get-NpmTemplateProfile.md
+@@ -0,0 +1,14 @@
++# Get-NpmTemplateProfile.ps1
++
++## Description
++
++Lists validated NPM profile records, or selects one exact Id and Version. Descriptors under npm/profiles bind a package manifest, TypeScript config and optional entry source to a known package kind. Uses strict JSON, checks duplicate identities, relative file references and matching module exports. Name is the only bound input for Npm initialization; existing files are not changed. TemplateRoot defaults to library/templates.
++
++## Samples
++
++From the repository root:
++
++```powershell
++.\library\node\Templates\Get-NpmTemplateProfile.ps1
++.\library\node\Templates\Get-NpmTemplateProfile.ps1 -Id module-src-root -Version 1.0.0
++```
+diff --git a/library/powershell/Modules/Find-PowerShellModule.ps1 b/library/powershell/Modules/Find-PowerShellModule.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..95291f58be05277f27918bf36bdf7fd1df343564
+--- /dev/null
++++ b/library/powershell/Modules/Find-PowerShellModule.ps1
+@@ -0,0 +1,11 @@
++#requires -Version 7.5
++[CmdletBinding()]
++param(
++    [Parameter(Mandatory, Position = 0, ValueFromPipeline)][ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9._-]*$')][string]$Name,
++    [Parameter(Mandatory)][version]$Version,
++    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Repository
++)
++process {
++    # PSResourceGet ships with supported PowerShell releases; do not install it implicitly.
++    Find-PSResource -Name $Name -Version "[$Version]" -Repository $Repository -Type Module -ErrorAction Stop
++}
+diff --git a/library/powershell/Modules/Get-PowerShellModule.ps1 b/library/powershell/Modules/Get-PowerShellModule.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..e0fbc59784f5cbf8d454c72256cf0d08dad86d6a
+--- /dev/null
++++ b/library/powershell/Modules/Get-PowerShellModule.ps1
+@@ -0,0 +1,12 @@
++#requires -Version 7.5
++[CmdletBinding()]
++[OutputType([System.Management.Automation.PSModuleInfo])]
++param(
++    [Parameter(Mandatory, Position = 0, ValueFromPipeline)][ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9._-]*$')][string]$Name,
++    [version]$RequiredVersion
++)
++process {
++    Get-Module -ListAvailable -Name $Name -ErrorAction Stop |
++        Where-Object { $_.Name -eq $Name -and ($null -eq $RequiredVersion -or $_.Version -eq $RequiredVersion) } |
++        Sort-Object -Property @{ Expression = 'Version'; Descending = $true }, Path
++}
+diff --git a/library/powershell/Modules/Import-PowerShellModule.ps1 b/library/powershell/Modules/Import-PowerShellModule.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..ceb2b845102ed8b74adb2a38723315f9f36edef1
+--- /dev/null
++++ b/library/powershell/Modules/Import-PowerShellModule.ps1
+@@ -0,0 +1,15 @@
++#requires -Version 7.5
++[CmdletBinding(SupportsShouldProcess)]
++[OutputType([System.Management.Automation.PSModuleInfo])]
++param(
++    [Parameter(Mandatory, Position = 0, ValueFromPipeline)][string]$Name,
++    [Parameter(Mandatory)][version]$Version
++)
++process {
++    $ErrorActionPreference = 'Stop'
++    $modules = @(& (Join-Path $PSScriptRoot 'Get-PowerShellModule.ps1') -Name $Name -RequiredVersion $Version)
++    if ($modules.Count -eq 0) { throw "Module not available: $Name $Version" }
++    if ($PSCmdlet.ShouldProcess("$Name $Version", 'Import module into current session')) {
++        Import-Module -FullyQualifiedName @{ ModuleName = $Name; RequiredVersion = $Version } -Global -PassThru -Verbose:$false -ErrorAction Stop
++    }
++}
+diff --git a/library/powershell/Modules/Install-PowerShellModule.ps1 b/library/powershell/Modules/Install-PowerShellModule.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..535b520c9b28d78109e21969cdb9dc136a40d674
+--- /dev/null
++++ b/library/powershell/Modules/Install-PowerShellModule.ps1
+@@ -0,0 +1,28 @@
++#requires -Version 7.5
++[CmdletBinding(SupportsShouldProcess)]
++[OutputType([System.Management.Automation.PSModuleInfo])]
++param(
++    [Parameter(Mandatory, Position = 0, ValueFromPipeline)][ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9._-]*$')][string]$Name,
++    [Parameter(Mandatory)][version]$Version,
++    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Repository,
++    [ValidateSet('CurrentUser', 'AllUsers')][string]$Scope = 'CurrentUser'
++)
++process {
++    $ErrorActionPreference = 'Stop'
++    $get = Join-Path $PSScriptRoot 'Get-PowerShellModule.ps1'
++    $existing = @(& $get -Name $Name -RequiredVersion $Version)
++    if ($existing.Count -gt 0) {
++        Write-Verbose "$Name $Version is already available."
++        $existing[0]
++    } elseif ($PSCmdlet.ShouldProcess("$Name $Version ($Repository, $Scope)", 'Install PowerShell module')) {
++        $resource = @(& (Join-Path $PSScriptRoot 'Find-PowerShellModule.ps1') -Name $Name -Version $Version -Repository $Repository)
++        if ($resource.Count -ne 1 -or $resource[0].Name -ne $Name -or [version]$resource[0].Version -ne $Version) {
++            throw "Expected exactly one matching module: $Name $Version in $Repository"
++        }
++        # Keep repository trust and license prompts; do not change user settings.
++        $null = Install-PSResource -InputObject $resource[0] -Scope $Scope -Repository $Repository -ErrorAction Stop -Confirm:$false
++        $installed = @(& $get -Name $Name -RequiredVersion $Version)
++        if ($installed.Count -eq 0) { throw "Installed module is not discoverable: $Name $Version" }
++        $installed[0]
++    }
++}
+diff --git a/library/powershell/Modules/README-Find-PowerShellModule.md b/library/powershell/Modules/README-Find-PowerShellModule.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..5635b68f99d590b41087264ce61a0cf3057a1dc3
+--- /dev/null
++++ b/library/powershell/Modules/README-Find-PowerShellModule.md
+@@ -0,0 +1,13 @@
++# Find-PowerShellModule.ps1
++
++## Description
++
++Queries an explicitly selected registered PSResourceGet repository for an exact module name and version. Returns provider PSResourceInfo records. Requires network access and PSResourceGet; no installation or repository trust changes.
++
++## Samples
++
++From the repository root:
++
++```powershell
++.\library\powershell\Modules\Find-PowerShellModule.ps1 Pester -Version 5.9.0 -Repository PSGallery
++```
+diff --git a/library/powershell/Modules/README-Get-PowerShellModule.md b/library/powershell/Modules/README-Get-PowerShellModule.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..d24edd7728f910f6155e5f41dacbe519a26d2300
+--- /dev/null
++++ b/library/powershell/Modules/README-Get-PowerShellModule.md
+@@ -0,0 +1,13 @@
++# Get-PowerShellModule.ps1
++
++## Description
++
++Returns locally discoverable PSModuleInfo records ordered by descending version and path. Name is exact; RequiredVersion optionally selects an exact version. No import or network access. No records if unavailable.
++
++## Samples
++
++From the repository root:
++
++```powershell
++& .\library\powershell\Modules\Get-PowerShellModule.ps1 Pester -RequiredVersion 5.9.0
++```
+diff --git a/library/powershell/Modules/README-Import-PowerShellModule.md b/library/powershell/Modules/README-Import-PowerShellModule.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..b2a670ec0316d1f210929ad8ef397b283180a539
+--- /dev/null
++++ b/library/powershell/Modules/README-Import-PowerShellModule.md
+@@ -0,0 +1,13 @@
++# Import-PowerShellModule.ps1
++
++## Description
++
++Imports the exact locally discoverable module version into the current PowerShell session and returns PSModuleInfo. Import executes its initialization code; call only for trusted modules. No installation or network lookup. WhatIf performs discovery only.
++
++## Samples
++
++From the repository root:
++
++```powershell
++.\library\powershell\Modules\Import-PowerShellModule.ps1 Pester -Version 5.9.0 -WhatIf
++```
+diff --git a/library/powershell/Modules/README-Install-PowerShellModule.md b/library/powershell/Modules/README-Install-PowerShellModule.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..8f2679b2b10c06f748d770b97170f661b1858694
+--- /dev/null
++++ b/library/powershell/Modules/README-Install-PowerShellModule.md
+@@ -0,0 +1,13 @@
++# Install-PowerShellModule.ps1
++
++## Description
++
++Ensures an exact module version is discoverable, returning one local PSModuleInfo on success or an existing match. If absent, installs from the explicit registered repository into CurrentUser (default) or AllUsers. Scope selects the destination for new installs, not relocation of an existing match. Requires PSResourceGet and network only when installing. Preserves trust/license prompts. WhatIf does not contact the repository; returns no fabricated record.
++
++## Samples
++
++From the repository root:
++
++```powershell
++.\library\powershell\Modules\Install-PowerShellModule.ps1 Pester -Version 5.9.0 -Repository PSGallery -WhatIf
++```
+diff --git a/library/powershell/Modules/README-Test-PowerShellModule.md b/library/powershell/Modules/README-Test-PowerShellModule.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..cd61d22172feb4688f170738deebdad5a46b6dcf
+--- /dev/null
++++ b/library/powershell/Modules/README-Test-PowerShellModule.md
+@@ -0,0 +1,13 @@
++# Test-PowerShellModule.ps1
++
++## Description
++
++Returns one Boolean per input name indicating whether a local module (optionally the exact version) can be discovered. Reuses Get-PowerShellModule; no import or network access.
++
++## Samples
++
++From the repository root:
++
++```powershell
++'Pester' | .\library\powershell\Modules\Test-PowerShellModule.ps1 -RequiredVersion 5.9.0
++```
+diff --git a/library/powershell/Modules/README-Update-PowerShellModule.md b/library/powershell/Modules/README-Update-PowerShellModule.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..fad9de440761fface166d8e0a37c910609113f18
+--- /dev/null
++++ b/library/powershell/Modules/README-Update-PowerShellModule.md
+@@ -0,0 +1,13 @@
++# Update-PowerShellModule.ps1
++
++## Description
++
++Requires an existing module, refuses downgrade, leaves an exact current version unchanged, and delegates a requested higher version to the install fragment. Old versions are retained side-by-side. Returns one local PSModuleInfo or no record on declined mutation. Explicit repository and exact stable target version are required.
++
++## Samples
++
++From the repository root:
++
++```powershell
++.\library\powershell\Modules\Update-PowerShellModule.ps1 Pester -Version 5.9.0 -Repository PSGallery -WhatIf
++```
+diff --git a/library/powershell/Modules/Test-PowerShellModule.ps1 b/library/powershell/Modules/Test-PowerShellModule.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..5c268bc76512d1460bed258bb72243ccae1e9e3b
+--- /dev/null
++++ b/library/powershell/Modules/Test-PowerShellModule.ps1
+@@ -0,0 +1,12 @@
++#requires -Version 7.5
++[CmdletBinding()]
++[OutputType([bool])]
++param(
++    [Parameter(Mandatory, Position = 0, ValueFromPipeline)][string]$Name,
++    [version]$RequiredVersion
++)
++process {
++    $parameters = @{ Name = $Name }
++    if ($null -ne $RequiredVersion) { $parameters.RequiredVersion = $RequiredVersion }
++    @(& (Join-Path $PSScriptRoot 'Get-PowerShellModule.ps1') @parameters).Count -gt 0
++}
+diff --git a/library/powershell/Modules/Update-PowerShellModule.ps1 b/library/powershell/Modules/Update-PowerShellModule.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..b9cf7448d792eb13c6861470285fb772dff5e82a
+--- /dev/null
++++ b/library/powershell/Modules/Update-PowerShellModule.ps1
+@@ -0,0 +1,19 @@
++#requires -Version 7.5
++[CmdletBinding(SupportsShouldProcess)]
++[OutputType([System.Management.Automation.PSModuleInfo])]
++param(
++    [Parameter(Mandatory, Position = 0, ValueFromPipeline)][string]$Name,
++    [Parameter(Mandatory)][version]$Version,
++    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Repository,
++    [ValidateSet('CurrentUser', 'AllUsers')][string]$Scope = 'CurrentUser'
++)
++process {
++    $ErrorActionPreference = 'Stop'
++    $installed = @(& (Join-Path $PSScriptRoot 'Get-PowerShellModule.ps1') -Name $Name)
++    if ($installed.Count -eq 0) { throw "Module not installed: $Name" }
++    if ($installed[0].Version -gt $Version) { throw "Refusing to downgrade $Name from $($installed[0].Version) to $Version" }
++    if ($installed[0].Version -eq $Version) { $installed[0] }
++    elseif ($PSCmdlet.ShouldProcess("$Name $($installed[0].Version) -> $Version", 'Install newer module version side-by-side')) {
++        & (Join-Path $PSScriptRoot 'Install-PowerShellModule.ps1') -Name $Name -Version $Version -Repository $Repository -Scope $Scope -Confirm:$false
++    }
++}
+diff --git a/library/powershell/README.md b/library/powershell/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..4131ecb5df61d59aa7dd71871cfbe54e48650082
+--- /dev/null
++++ b/library/powershell/README.md
+@@ -0,0 +1,9 @@
++# PowerShell
++
++Module operations: local [discovery](Modules/README-Get-PowerShellModule.md),
++[presence](Modules/README-Test-PowerShellModule.md), explicit repository
++[lookup](Modules/README-Find-PowerShellModule.md),
++[installation](Modules/README-Install-PowerShellModule.md),
++[side-by-side updates](Modules/README-Update-PowerShellModule.md), and
++[session import](Modules/README-Import-PowerShellModule.md).
++Repository trust is never changed implicitly. Use explicit versions.
+diff --git a/library/templates/concat/default.json b/library/templates/concat/default.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..bc85ee6a4cb5955a46987866f4e589e802cf8b57
+--- /dev/null
++++ b/library/templates/concat/default.json
+@@ -0,0 +1,160 @@
++{
++  "schemaVersion": 1,
++  "excludedDirectories": [
++    ".git",
++    ".hg",
++    ".svn",
++    ".next",
++    ".nuxt",
++    ".output",
++    ".turbo",
++    ".cache",
++    ".vite",
++    ".pnpm",
++    ".pnpm-store",
++    ".vercel",
++    ".netlify",
++    ".angular",
++    ".svelte-kit",
++    ".serverless",
++    "node_modules",
++    "dist",
++    "dist-ssr",
++    "build",
++    "coverage",
++    "vendor",
++    "bin",
++    "obj",
++    "tmp",
++    "temp",
++    "playwright-report",
++    "test-results",
++    ".nuget",
++    ".vs",
++    ".ssh",
++    ".aws",
++    ".azure",
++    ".gnupg",
++    ".secrets"
++  ],
++  "excludeDirectoryContaining": [
++    ".nupkg.metadata",
++    "*.nupkg"
++  ],
++  "includedExtensions": [
++    ".astro",
++    ".bat",
++    ".c",
++    ".cc",
++    ".cjs",
++    ".conf",
++    ".config",
++    ".cpp",
++    ".cs",
++    ".csproj",
++    ".css",
++    ".cts",
++    ".dart",
++    ".ex",
++    ".exs",
++    ".fsproj",
++    ".go",
++    ".gql",
++    ".gradle",
++    ".graphql",
++    ".h",
++    ".hcl",
++    ".hpp",
++    ".html",
++    ".ini",
++    ".java",
++    ".js",
++    ".json",
++    ".jsx",
++    ".kt",
++    ".kts",
++    ".md",
++    ".mjs",
++    ".mts",
++    ".nuspec",
++    ".php",
++    ".properties",
++    ".props",
++    ".proto",
++    ".ps1",
++    ".psd1",
++    ".psm1",
++    ".py",
++    ".rb",
++    ".rs",
++    ".scss",
++    ".sh",
++    ".sln",
++    ".slnx",
++    ".sql",
++    ".svelte",
++    ".swift",
++    ".targets",
++    ".tf",
++    ".tfvars",
++    ".toml",
++    ".ts",
++    ".tsx",
++    ".txt",
++    ".vbproj",
++    ".vue",
++    ".xml",
++    ".yaml",
++    ".yml"
++  ],
++  "includedFileNames": [
++    ".dockerignore",
++    ".editorconfig",
++    ".gitattributes",
++    ".gitignore",
++    ".nvmrc",
++    ".prettierignore",
++    ".babelrc",
++    ".eslintrc",
++    ".prettierrc",
++    ".stylelintrc",
++    ".postcssrc",
++    "Dockerfile",
++    "GNUmakefile",
++    "Makefile",
++    "CMakeLists.txt",
++    "Justfile",
++    "LICENSE",
++    "NOTICE",
++    "Procfile",
++    "Brewfile",
++    "Gemfile",
++    "Rakefile",
++    "Vagrantfile"
++  ],
++  "excludedFileNames": [
++    "pnpm-lock.yaml",
++    "package-lock.json",
++    "yarn.lock",
++    "bun.lock",
++    "bun.lockb",
++    ".npmrc",
++    ".netrc",
++    "nuget.config"
++  ],
++  "excludedPatterns": [
++    ".env*",
++    "appsettings*.json",
++    "secrets*.json",
++    "credentials*.json",
++    "*.secrets.json",
++    "*.tfvars",
++    "*.tfvars.json",
++    "*.pem",
++    "*.key",
++    "*.pfx",
++    "*.p12",
++    "*.kdbx",
++    "repo-concat*.txt"
++  ]
++}
+diff --git a/library/templates/modules/src-root/tsconfig.json b/library/templates/modules/src-root/tsconfig.json
+index beda3bda19afb49d093cbeb24b2f7b1dcf971975..899e938e4f0fce0ef4123362de9cb41293511ca0 100644
+--- a/library/templates/modules/src-root/tsconfig.json
++++ b/library/templates/modules/src-root/tsconfig.json
+@@ -1,5 +1,5 @@
+ {
+-    "extends": "../../tsconfig.base.json",
++    "extends": "../../base.tsconfig.json",
+     "compilerOptions": {
+         "rootDir": "src",
+         "outDir": "dist"
+diff --git a/library/templates/npm/README.md b/library/templates/npm/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..ea20a7bd3c78bbd5568ff9a982d778ac2aee8436
+--- /dev/null
++++ b/library/templates/npm/README.md
+@@ -0,0 +1,20 @@
++# NPM template profiles
++
++Descriptors in profiles/ are discovered by
++[Get-NpmTemplateProfile.ps1](../../node/Templates/README-Get-NpmTemplateProfile.md).
++The version-1 contract has a stable id, exact version, kind, description,
++manifest path, config path and entry path (null for workspaces). Paths are
++relative to the template root. The initializer binds the validated Name to
++the manifest's name field, copies the selected config and entry to their
++standard destinations, and preserves existing files.
++
++| ID | Version | Kind | Output |
++| --- | --- | --- | --- |
++| workspace | 1.0.0 | Workspace | Root manifest and base.tsconfig.json |
++| program | 1.0.0 | Program | dist/src entry |
++| module | 1.0.0 | Module | dist/src/index.js |
++| module-src-root | 1.0.0 | Module | dist/index.js |
++
++Choose exact versions. Add a new profile descriptor for a compatible layout;
++do not overwrite an existing profile version to change its meaning. Existing
++modules are not migrated by selecting a different profile.
+diff --git a/library/templates/npm/profiles/module-src-root.json b/library/templates/npm/profiles/module-src-root.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..b31c8d9bd2b2d71b7e01fd73b496790a75ea7d4c
+--- /dev/null
++++ b/library/templates/npm/profiles/module-src-root.json
+@@ -0,0 +1,10 @@
++{
++  "schemaVersion": 1,
++  "id": "module-src-root",
++  "version": "1.0.0",
++  "kind": "Module",
++  "description": "Module emitting declarations and JavaScript directly under dist",
++  "manifest": "modules/src-root/package.json",
++  "config": "modules/src-root/tsconfig.json",
++  "entry": "modules/index.ts"
++}
+diff --git a/library/templates/npm/profiles/module.json b/library/templates/npm/profiles/module.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..3bb753c87f439aef2ca9c2302e9a1fa6b26f3969
+--- /dev/null
++++ b/library/templates/npm/profiles/module.json
+@@ -0,0 +1,10 @@
++{
++  "schemaVersion": 1,
++  "id": "module",
++  "version": "1.0.0",
++  "kind": "Module",
++  "description": "Module compiling src and test under dist",
++  "manifest": "modules/package.json",
++  "config": "modules/tsconfig.json",
++  "entry": "modules/index.ts"
++}
+diff --git a/library/templates/npm/profiles/program.json b/library/templates/npm/profiles/program.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..18922cfa79c3a24e2e7a79fff8232f4c2eac2188
+--- /dev/null
++++ b/library/templates/npm/profiles/program.json
+@@ -0,0 +1,10 @@
++{
++  "schemaVersion": 1,
++  "id": "program",
++  "version": "1.0.0",
++  "kind": "Program",
++  "description": "Application with src and test compilation",
++  "manifest": "program/package.json",
++  "config": "program/tsconfig.json",
++  "entry": "program/index.ts"
++}
+diff --git a/library/templates/npm/profiles/workspace.json b/library/templates/npm/profiles/workspace.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..85e3edeacb817a51d28d0beb368d2b6cb2406b16
+--- /dev/null
++++ b/library/templates/npm/profiles/workspace.json
+@@ -0,0 +1,10 @@
++{
++  "schemaVersion": 1,
++  "id": "workspace",
++  "version": "1.0.0",
++  "kind": "Workspace",
++  "description": "Private npm workspace and shared TypeScript configuration",
++  "manifest": "workspace/package.json",
++  "config": "program/base.tsconfig.json",
++  "entry": null
++}
+diff --git a/library/tests/Certificates.Tests.ps1 b/library/tests/Certificates.Tests.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..81a4ef391bd2a3dfc90c0bc683fb2c282c2035e8
+--- /dev/null
++++ b/library/tests/Certificates.Tests.ps1
+@@ -0,0 +1,17 @@
++#requires -Version 7.5
++Describe 'Certificate compatibility contract' {
++    It 'preserves every parameter and delegates to the canonical fragment' {
++        $libraryRoot = Split-Path -Parent $PSScriptRoot
++        $canonical = Join-Path $libraryRoot 'certificates/New-SelfSignedSigningCertificate.ps1'
++        $wrapper = Join-Path (Split-Path -Parent $libraryRoot) 'certificates/New-SelfSignedSigningCertificate.ps1'
++        $tokens = $null
++        $errors = $null
++        $definition = [System.Management.Automation.Language.Parser]::ParseFile($canonical, [ref]$tokens, [ref]$errors)
++        $errors.Count | Should -Be 0
++        $compatibility = [System.Management.Automation.Language.Parser]::ParseFile($wrapper, [ref]$tokens, [ref]$errors)
++        $errors.Count | Should -Be 0
++        ($compatibility.ParamBlock.Extent.Text) | Should -BeExactly $definition.ParamBlock.Extent.Text
++        $compatibility.EndBlock.Extent.Text | Should -Match '@PSBoundParameters'
++        $compatibility.EndBlock.Extent.Text | Should -Not -Match 'PKI\\New-SelfSignedCertificate'
++    }
++}
+diff --git a/library/tests/Concat.Tests.ps1 b/library/tests/Concat.Tests.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..ddfca3e404ccda5be45ae52ca420426e8ed5f6cf
+--- /dev/null
++++ b/library/tests/Concat.Tests.ps1
+@@ -0,0 +1,55 @@
++#requires -Version 7.5
++BeforeAll {
++    $libraryRoot = Split-Path -Parent $PSScriptRoot
++    $concat = Join-Path (Split-Path -Parent $libraryRoot) 'concat.ps1'
++    $tree = Join-Path $libraryRoot 'folders/actions/Get-TreeFile.ps1'
++}
++Describe 'Repository concatenation' {
++    BeforeEach {
++        $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
++        $output = Join-Path $root 'repo-concat.txt'
++        foreach ($file in @('b.csproj', 'a.slnx', 'Build.props', 'Module.psd1', 'packages/module/src/index.ts',
++                'node_modules/library/private.ts', '.nuget/packages/cache.cs', 'packages/legacy.1.0/legacy.nupkg',
++                'packages/legacy.1.0/library.cs', '.npmrc', 'appsettings.Development.json', 'repo-concat-old.txt')) {
++            $path = Join-Path $root $file
++            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force
++            [IO.File]::WriteAllText($path, "fixture: $file")
++        }
++    }
++    It 'includes projects and source packages while pruning caches and sensitive files' {
++        $null = & $concat -Root $root -OutputPath $output
++        $text = [IO.File]::ReadAllText($output)
++        foreach ($file in @('a.slnx', 'b.csproj', 'Build.props', 'Module.psd1', 'packages/module/src/index.ts')) {
++            $text | Should -Match ([regex]::Escape("===== BEGIN FILE: $file ====="))
++        }
++        foreach ($file in @('node_modules/', '.nuget/', 'legacy.1.0/', '.npmrc', 'appsettings.Development.json', 'repo-concat-old.txt')) {
++            $text | Should -Not -Match ([regex]::Escape($file))
++        }
++        $before = $text
++        $null = & $concat -Root $root -OutputPath $output
++        [IO.File]::ReadAllText($output) | Should -BeExactly $before
++    }
++    It 'applies relative include and exclude filters without bypassing the default exclusions' {
++        $null = & $concat -Root $root -OutputPath $output -Include @('*.csproj', 'packages/*', '.npmrc') -Exclude @('packages/*')
++        $text = [IO.File]::ReadAllText($output)
++        $text | Should -Match 'Included files: 1'
++        $text | Should -Match 'BEGIN FILE: b\.csproj'
++        $text | Should -Not -Match 'BEGIN FILE: \.npmrc'
++    }
++    It 'writes nothing on WhatIf and refuses to overwrite unrelated files' {
++        $null = & $concat -Root $root -OutputPath $output -WhatIf
++        Test-Path -LiteralPath $output | Should -BeFalse
++        $target = Join-Path $root 'b.csproj'
++        { & $concat -Root $root -OutputPath $target } | Should -Throw
++        [IO.File]::ReadAllText($target) | Should -BeExactly 'fixture: b.csproj'
++    }
++    It 'provides reusable absolute-path traversal with directory pruning' {
++        $paths = @(& $tree -Root $root -ExcludeDirectories @('node_modules', '.nuget') -ExcludeDirectoryContaining @('*.nupkg'))
++        $paths | Should -Contain (Join-Path $root 'packages/module/src/index.ts')
++        @($paths | Where-Object { $_ -match 'node_modules|legacy\.1\.0|\.nuget' }).Count | Should -Be 0
++    }
++    It 'writes a valid empty snapshot' {
++        $null = & $concat -Root $root -OutputPath $output -Include @('no-such-file')
++        [IO.File]::ReadAllText($output) | Should -Match 'Included files: 0'
++    }
++}
+diff --git a/library/tests/Npm.Tests.ps1 b/library/tests/Npm.Tests.ps1
+index 770ba0f7e05526ce03bb44da2b13688833565c25..04f785b1e426fed55bca78ce23a4f608b414cb32 100644
+--- a/library/tests/Npm.Tests.ps1
++++ b/library/tests/Npm.Tests.ps1
+@@ -40,3 +40,56 @@ Describe 'Npm workspace initialization' {
+         Test-Path -LiteralPath (Join-Path $workspace 'packages/other') | Should -BeFalse
+     }
+ }
++
++Describe 'Versioned npm template profiles' {
++    It 'discovers all baseline profiles and selects an exact version' {
++        $catalog = Join-Path $node 'Templates/Get-NpmTemplateProfile.ps1'
++        $profiles = @(& $catalog)
++        $profiles.Count | Should -BeGreaterThan 3
++        $profile = & $catalog -Id 'module-src-root' -Version '1.0.0'
++        $profile.Kind | Should -BeExactly 'Module'
++    }
++
++    It 'materializes matching src-root exports and tsconfig without changing default templates' {
++        $workspace = Join-Path $TestDrive 'profile-workspace'
++        $null = & (Join-Path $node 'New-NpmWorkspace.ps1') -Path $workspace -Modules @('standard')
++        $manifest = & (Join-Path $node 'New-NpmModule.ps1') -Root $workspace -Name 'compact' -Profile 'module-src-root'
++        $package = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json -AsHashtable
++        $package.exports['.'].default | Should -BeExactly './dist/index.js'
++        $config = Get-Content -LiteralPath (Join-Path $workspace 'packages/compact/tsconfig.json') -Raw | ConvertFrom-Json -AsHashtable
++        $config.extends | Should -BeExactly '../../base.tsconfig.json'
++        $config.compilerOptions.rootDir | Should -BeExactly 'src'
++        $standard = Get-Content -LiteralPath (Join-Path $workspace 'packages/standard/package.json') -Raw | ConvertFrom-Json -AsHashtable
++        $standard.exports['.'].default | Should -BeExactly './dist/src/index.js'
++    }
++
++    It 'rejects unknown or wrong-kind workspace module profiles before creating files' {
++        $workspace = Join-Path $TestDrive 'bad-profile'
++        { & (Join-Path $node 'New-NpmWorkspace.ps1') -Path $workspace -Modules @('a') -ModuleProfile 'missing' } | Should -Throw
++        { & (Join-Path $node 'New-NpmWorkspace.ps1') -Path $workspace -Modules @('a') -ModuleProfile 'program' } | Should -Throw
++        Test-Path -LiteralPath $workspace | Should -BeFalse
++    }
++
++    It 'rejects conflicting catalog identities' {
++        $templates = Join-Path $TestDrive 'catalog'
++        Copy-Item -LiteralPath (Join-Path $root 'templates') -Destination $templates -Recurse
++        Copy-Item -LiteralPath (Join-Path $templates 'npm/profiles/module.json') -Destination (Join-Path $templates 'npm/profiles/duplicate.json')
++        { & (Join-Path $node 'Templates/Get-NpmTemplateProfile.ps1') -TemplateRoot $templates } | Should -Throw
++    }
++
++    It 'retains exactly the established npm module function exports' {
++        $module = Import-Module (Join-Path $node 'Internal/Npm.psd1') -DisableNameChecking -PassThru -Scope Local -ErrorAction Stop
++        ($module.ExportedFunctions.Keys | Sort-Object) -join ',' | Should -BeExactly 'Assert-NpmPackageName,Assert-NpmWorkspaceName,Get-NpmManifestPath'
++    }
++}
++
++Describe 'Composer logging' {
++    It 'keeps operation diagnostics without repeated module-import chatter' {
++        $workspace = Join-Path $TestDrive 'logged-workspace'
++        $records = @(& $composer -ScriptPath (Join-Path $node 'New-NpmWorkspace.ps1') -Parameters @{ Path = $workspace } -Logging 4>&1)
++        $verbose = @($records | Where-Object { $_ -is [System.Management.Automation.VerboseRecord] })
++        $verbose.Count | Should -BeGreaterThan 0
++        @($verbose | Where-Object Message -like 'Importing function*').Count | Should -Be 0
++        @($records | Where-Object { $_ -is [string] }).Count | Should -Be 1
++    }
++}
+diff --git a/library/tests/PowerShellModules.Tests.ps1 b/library/tests/PowerShellModules.Tests.ps1
+new file mode 100644
+index 0000000000000000000000000000000000000000..42f249843cf4a33370458e47ee140cb43261b0e8
+--- /dev/null
++++ b/library/tests/PowerShellModules.Tests.ps1
+@@ -0,0 +1,59 @@
++#requires -Version 7.5
++BeforeAll {
++    $originalModulePath = $env:PSModulePath
++    $libraryRoot = Split-Path -Parent $PSScriptRoot
++    $modules = Join-Path $libraryRoot 'powershell/Modules'
++    $fixtureRoot = Join-Path $TestDrive 'module path'
++    $moduleName = 'MaintenanceFixture.' + [guid]::NewGuid().ToString('N')
++    $fixtureDirectory = Join-Path $fixtureRoot "$moduleName/1.2.0"
++    $null = New-Item -ItemType Directory -Path $fixtureDirectory -Force
++    $moduleFile = Join-Path $fixtureDirectory "$moduleName.psm1"
++    [IO.File]::WriteAllText($moduleFile, 'Export-ModuleMember -Function @()')
++    New-ModuleManifest -Path (Join-Path $fixtureDirectory "$moduleName.psd1") -RootModule "$moduleName.psm1" -ModuleVersion '1.2.0'
++    $env:PSModulePath = "$fixtureRoot$([IO.Path]::PathSeparator)$originalModulePath"
++}
++AfterAll {
++    $env:PSModulePath = $originalModulePath
++}
++
++Describe 'PowerShell module fragments' {
++    It 'discovers exact module versions and returns booleans' {
++        $available = @(& (Join-Path $modules 'Get-PowerShellModule.ps1') -Name $moduleName -RequiredVersion 1.2.0)
++        $available.Count | Should -Be 1
++        $available[0].Version | Should -Be ([version]'1.2.0')
++        $moduleName | & (Join-Path $modules 'Test-PowerShellModule.ps1') -RequiredVersion 1.2.0 | Should -BeTrue
++        $moduleName | & (Join-Path $modules 'Test-PowerShellModule.ps1') -RequiredVersion 8.0.0 | Should -BeFalse
++    }
++
++    It 'ensures available modules without repository access' {
++        $result = @(& (Join-Path $modules 'Install-PowerShellModule.ps1') -Name $moduleName -Version 1.2.0 -Repository 'NotRegisteredFixtureRepository')
++        $result.Count | Should -Be 1
++        $result[0].Version | Should -Be ([version]'1.2.0')
++    }
++
++    It 'does not access the repository during a missing-module dry run' {
++        @(& (Join-Path $modules 'Install-PowerShellModule.ps1') -Name $moduleName -Version 8.0.0 -Repository 'NotRegisteredFixtureRepository' -WhatIf).Count | Should -Be 0
++        @(& (Join-Path $modules 'Get-PowerShellModule.ps1') -Name $moduleName -RequiredVersion 8.0.0).Count | Should -Be 0
++    }
++
++    It 'refuses downgrades and preserves an already current version' {
++        { & (Join-Path $modules 'Update-PowerShellModule.ps1') -Name $moduleName -Version 1.0.0 -Repository 'NotRegisteredFixtureRepository' } | Should -Throw
++        $result = & (Join-Path $modules 'Update-PowerShellModule.ps1') -Name $moduleName -Version 1.2.0 -Repository 'NotRegisteredFixtureRepository'
++        $result.Version | Should -Be ([version]'1.2.0')
++    }
++
++    It 'does not import an available module during a dry run' {
++        @(& (Join-Path $modules 'Import-PowerShellModule.ps1') -Name $moduleName -Version 1.2.0 -WhatIf).Count | Should -Be 0
++        @(Get-Module -Name $moduleName).Count | Should -Be 0
++    }
++
++    It 'imports a locally owned fixture and returns its module information' {
++        try {
++            $module = & (Join-Path $modules 'Import-PowerShellModule.ps1') -Name $moduleName -Version 1.2.0
++            $module.Version | Should -Be ([version]'1.2.0')
++            @(Get-Module -Name $moduleName).Count | Should -Be 1
++        } finally {
++            Remove-Module -Name $moduleName -ErrorAction SilentlyContinue
++        }
++    }
++}
+diff --git a/library/tests/README-Certificates.Tests.md b/library/tests/README-Certificates.Tests.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..574e10121ddd5ffe42bfdd5a2c746b7f73f97b70
+--- /dev/null
++++ b/library/tests/README-Certificates.Tests.md
+@@ -0,0 +1,16 @@
++# Certificates.Tests.ps1
++
++## Description
++
++Checks the canonical certificate fragment and old entry point have identical
++parameter declarations and that the wrapper delegates. Parses scripts without
++importing PKI or accessing a certificate store; no live certificate creation
++is tested.
++
++## Samples
++
++From the repository root:
++
++```powershell
++pnpm test
++```
+diff --git a/library/tests/README-Concat.Tests.md b/library/tests/README-Concat.Tests.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..8d207920cc81ba3264e9874ca0419d469df8a3d5
+--- /dev/null
++++ b/library/tests/README-Concat.Tests.md
+@@ -0,0 +1,13 @@
++# Concat.Tests.ps1
++
++## Description
++
++Pester tests for project-file selection, source packages, cache and sensitive filename exclusions, repeatability, relative filtering, safe overwrite and WhatIf, traversal and empty snapshots. Uses temporary source trees only.
++
++## Samples
++
++From the repository root:
++
++```powershell
++pnpm test
++```
+diff --git a/library/tests/README-Npm.Tests.md b/library/tests/README-Npm.Tests.md
+index 370dffe0f57c016ce1a1b7e4d316ae464a87be1d..940217613c32e7909d56d443fb4ed14b994c7f8d 100644
+--- a/library/tests/README-Npm.Tests.md
++++ b/library/tests/README-Npm.Tests.md
+@@ -4,6 +4,8 @@
+ 
+ Pester tests for template-backed workspace initialization, idempotence, dry runs and duplicate package-name rejection. Exercises local file generation without performing npm install.
+ 
++Also covers exact-version catalog discovery, profile/layout consistency, duplicate identities, invalid selections, module exports and logging output.
++
+ ## Samples
+ 
+ Run samples from the library root. Replace example paths with your own.
+diff --git a/library/tests/README-PowerShellModules.Tests.md b/library/tests/README-PowerShellModules.Tests.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..295bfd4a2a0572f892eb53983a66cd9498f11096
+--- /dev/null
++++ b/library/tests/README-PowerShellModules.Tests.md
+@@ -0,0 +1,13 @@
++# PowerShellModules.Tests.ps1
++
++## Description
++
++Isolated Pester tests for exact-version local discovery, boolean tests, installation no-op, dry-run behavior, downgrade prevention and module import. Uses a temporary module fixture and restores the process module path; no remote installation or repository access.
++
++## Samples
++
++From the repository root:
++
++```powershell
++pnpm test
++```
+diff --git a/library/tests/dependencies.psd1 b/library/tests/dependencies.psd1
+new file mode 100644
+index 0000000000000000000000000000000000000000..ec2d942443d6a12ebb581108d65fef3f75f65088
+--- /dev/null
++++ b/library/tests/dependencies.psd1
+@@ -0,0 +1,5 @@
++@{
++    Name = 'Pester'
++    Version = '5.9.0'
++    Repository = 'PSGallery'
++}
+diff --git a/package.json b/package.json
+index f86d1b7086682c2922e86eef03cd472c52d039e2..1fa87df4bf83dfc6ce61a326f415fa1529b6edfd 100644
+--- a/package.json
++++ b/package.json
+@@ -3,6 +3,7 @@
+   "version": "0.1.0",
+   "private": true,
+   "scripts": {
++    "setup": "pwsh -NoProfile -File ./Setup-Library.ps1",
+     "test": "pwsh -NoProfile -File ./Test-Library.ps1",
+     "test:integration": "pwsh -NoProfile -File ./Test-Library.ps1 -IncludeDotNet"
+   }
+diff --git a/scripts/README-concat.md b/scripts/README-concat.md
+index d5d56a7cc4740b0aef4d95aa3b01ef4230a330a9..16863b96f4dab45032806d6e8fb521b2c7d143fe 100644
+--- a/scripts/README-concat.md
++++ b/scripts/README-concat.md
+@@ -1,13 +1,13 @@
+-# scripts/concat.ps1
++# concat.ps1
+ 
+ ## Description
+ 
+-Compatibility entry point delegating to the repository-root concat script. It uses the caller's current directory and preserves the root script's output and failures.
++Compatibility wrapper forwarding all parameters to the canonical root concat composition. Same filtering, output, WhatIf and Confirm semantics.
+ 
+ ## Samples
+ 
+ From the repository root:
+ 
+ ```powershell
+-.\scripts\concat.ps1 -OutputPath .\repo-concat.txt
++.\scripts\concat.ps1 -Root 'C:\src\graph' -Include '*.ps1' -WhatIf
+ ```
+diff --git a/scripts/concat.ps1 b/scripts/concat.ps1
+index 1c2a43442a2099e1b2de286dace88424adffec01..989a1086fe5ddd753a117756447aab3e87143b44 100644
+--- a/scripts/concat.ps1
++++ b/scripts/concat.ps1
+@@ -1,7 +1,10 @@
+-[CmdletBinding()]
++#requires -Version 7.5
++[CmdletBinding(SupportsShouldProcess)]
+ param(
+-    [string]$OutputPath = 'repo-concat.txt'
++    [string]$OutputPath = 'repo-concat.txt',
++    [string]$Root = (Get-Location).ProviderPath,
++    [string[]]$Include = @(),
++    [string[]]$Exclude = @()
+ )
+-
+ $ErrorActionPreference = 'Stop'
+ & (Join-Path $PSScriptRoot '../concat.ps1') @PSBoundParameters

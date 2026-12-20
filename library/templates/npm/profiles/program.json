@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "program",
+  "version": "1.0.0",
+  "kind": "Program",
+  "description": "Application with src and test compilation",
+  "manifest": "program/package.json",
+  "config": "program/tsconfig.json",
+  "entry": "program/index.ts"
+}
