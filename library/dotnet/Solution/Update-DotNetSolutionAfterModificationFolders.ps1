@@ -2,7 +2,8 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory, Position = 0, ValueFromPipeline)][string]$Solution,
-    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string[]]$ModifiedFolder
+    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string[]]$ModifiedFolder,
+    [switch]$RepairOnly
 )
 
 begin {
@@ -19,6 +20,18 @@ begin {
 
 process {
     $path = Get-Solution $Solution
+    $plan = @(Get-DotNetRelocationPlan -Solution $path -SearchFolder $folders)
+    if ($plan.Count) {
+        if ($PSCmdlet.ShouldProcess($path, ($plan.Changes -join [Environment]::NewLine))) {
+            $null = Set-DotNetRelocationPlan -Plan $plan -Confirm:$false
+            $path
+        }
+        return
+    }
+    if ($RepairOnly) {
+        $path
+        return
+    }
     $members = @(& (Join-Path $PSScriptRoot 'Get-DotNetSolutionProject.ps1') -Solution $path)
     $selected = [Collections.Generic.HashSet[string]]::new($comparer)
     foreach ($folder in $folders) {

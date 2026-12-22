@@ -7,15 +7,10 @@ param(
 
 begin {
     $ErrorActionPreference = 'Stop'
-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+    Import-Module (Join-Path $PSScriptRoot '../MaintenancePowerShell.DotNet.psd1') -Scope Local -Verbose:$false -ErrorAction Stop
 }
 
 process {
-    $path = Get-Project $Project
-    $arguments = @('test', $path)
-    if ($NoRestore) { $arguments += '--no-restore' }
-    if ($PSCmdlet.ShouldProcess($path, 'Test .NET project')) {
-        Invoke-NativeCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments $arguments | ForEach-Object { Write-Verbose $_ }
-        $path
-    }
+    MaintenancePowerShell.DotNet\Test-DotNetProject -Project $Project -NoRestore:$NoRestore -WhatIf:$WhatIfPreference `
+        -Verbose:($VerbosePreference -eq 'Continue') -Confirm:($ConfirmPreference -ne 'None' -and $ConfirmPreference -le [System.Management.Automation.ConfirmImpact]::Medium)
 }

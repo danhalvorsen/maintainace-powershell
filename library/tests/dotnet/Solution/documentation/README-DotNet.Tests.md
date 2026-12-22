@@ -8,6 +8,7 @@ Opt-in DotNetIntegration Pester cases for .sln/.slnx creation, project membershi
 
 The refresh cases also check folder selection, missing projects, preview safety,
 and preservation of logical folder placement in both solution formats.
+Relocation cases move a real dependency, verify preview/apply/repeat, and build the repaired solution.
 
 Run samples from the library root. Replace example paths with your own.
 

@@ -11,10 +11,5 @@ begin {
 }
 
 process {
-    $full = Get-Path $Path
-    switch ($Kind) {
-        'Any'    { Test-Path -LiteralPath $full }
-        'File'   { Test-Path -LiteralPath $full -PathType Leaf }
-        'Folder' { Test-Path -LiteralPath $full -PathType Container }
-    }
+    Fragment\Test-FileSystemPath -Path $Path -Kind $Kind -Verbose:($VerbosePreference -eq 'Continue')
 }

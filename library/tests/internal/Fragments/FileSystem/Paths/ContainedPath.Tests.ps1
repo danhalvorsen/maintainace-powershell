@@ -1,0 +1,26 @@
+#requires -Version 7.5
+BeforeAll {
+    Import-Module (Join-Path $PSScriptRoot '../../../../../internal/Fragment.psm1')
+}
+
+Describe 'Filesystem containment contracts' {
+    It 'extracts names and parents literally without requiring paths to exist' {
+        $dir = Join-Path $TestDrive '[absent]'
+        $path = Join-Path $dir 'Accounts.Api.csproj'
+        @($path, "$dir$([IO.Path]::DirectorySeparatorChar)" | Get-PathPart) | Should -Be @('Accounts.Api.csproj','[absent]')
+        Get-PathPart $path -Part BaseName | Should -Be 'Accounts.Api'
+        Get-PathPart $path -Part Extension | Should -Be '.csproj'
+        Get-PathPart $path -Part Parent | Should -Be $dir
+    }
+
+    It 'resolves missing descendants against the explicit root, not the current directory' {
+        $root = (New-Item -ItemType Directory -Path (Join-Path $TestDrive 'repo')).FullName
+        $info = Resolve-ContainedPath $root 'old/../deleted.txt'
+        $info.FullPath | Should -Be (Join-Path $root 'deleted.txt')
+        $info.RelativePath | Should -Be 'deleted.txt'
+        (Resolve-ContainedPath $root '.').RelativePath | Should -Be '.'
+        { Resolve-ContainedPath $root '../repo-copy/file' } | Should -Throw '*not contained*'
+        { Get-RelativePath $root $info.FullPath } | Should -Throw '*not found*'
+        { Get-RelativePath $root $root } | Should -Throw '*not contained*'
+    }
+}

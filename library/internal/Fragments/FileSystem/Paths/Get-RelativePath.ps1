@@ -7,9 +7,8 @@ function Get-RelativePath {
     )
     $directory = Get-Path $Root -Existing
     $file = Get-Path $Path -Existing
-    $relative = [IO.Path]::GetRelativePath($directory, $file)
-    if ($relative -eq '.' -or [IO.Path]::IsPathRooted($relative) -or
-        ($relative -split '[\\/]')[0] -eq '..') {
+    $relative = (Resolve-ContainedPath -Root $directory -Path $file).RelativePath
+    if ($relative -eq '.') {
         throw "Path is not contained in root '$directory': $file"
     }
     $normalized = $relative.Replace([IO.Path]::DirectorySeparatorChar, '/')

@@ -1,7 +1,8 @@
 #requires -Version 7.5
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [Parameter(Mandatory, Position = 0, ValueFromPipeline)][ValidateNotNullOrEmpty()][string]$Path
+    [Parameter(Mandatory, Position = 0, ValueFromPipeline)][ValidateNotNullOrEmpty()][string]$Path,
+    [string]$Content = ''
 )
 
 begin {
@@ -10,15 +11,6 @@ begin {
 }
 
 process {
-    $full = Get-Path $Path
-    if ([IO.File]::Exists($full)) {
-        Write-Verbose "Already exists: $full"
-        $full
-    } elseif (Test-Path -LiteralPath $full) {
-        throw "Conflicting path: $full"
-    } elseif ($PSCmdlet.ShouldProcess($full, 'Create file')) {
-        ($stream = [IO.File]::Open($full, [IO.FileMode]::CreateNew)).Dispose()
-        Write-Verbose "Created: $full"
-        $full
-    }
+    Fragment\New-File -Path $Path -Content $Content -Verbose:($VerbosePreference -eq 'Continue') `
+        -WhatIf:$WhatIfPreference -Confirm:($ConfirmPreference -ne 'None' -and $ConfirmPreference -le [System.Management.Automation.ConfirmImpact]::Medium)
 }

@@ -6,6 +6,8 @@ Defines the exported native-command adapter. Finds an application, invokes it wi
 
 ## Samples
 
+Use `-Raw` for a single UTF-8 stdout string preserving embedded newlines and NUL separators; stderr remains diagnostic output. Without it, stdout is returned as lines as before.
+
 Run samples from the library root. Replace example paths with your own.
 
 ### Query the installed .NET SDK

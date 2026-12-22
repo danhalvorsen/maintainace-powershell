@@ -6,6 +6,8 @@ Defines the exported Get-Project function. Accepts an existing .csproj, .fsproj,
 
 ## Samples
 
+`-AllowExplicitProj` also accepts an explicitly named `.proj` file. Directory discovery remains limited to C#, F# and VB project files.
+
 Run samples from the library root. Replace example paths with your own.
 
 ### Resolve one .NET project

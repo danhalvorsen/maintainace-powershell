@@ -6,6 +6,8 @@ Returns a root-relative path with forward slash separators for two existing file
 
 ## Samples
 
+For paths that may no longer exist, use [Resolve-ContainedPath](README-Resolve-ContainedPath.md) instead.
+
 From the repository root:
 
 ```powershell

@@ -6,6 +6,42 @@ BeforeAll {
 }
 
 Describe 'Solution and project composition' -Tag 'DotNetIntegration' {
+    It 'repairs a moved project and incoming reference without changing placement or unrelated text' -ForEach @(
+        @{ Extension = 'sln' }, @{ Extension = 'slnx' }
+    ) {
+        $folder = Join-Path $TestDrive "relocate-$Extension"
+        $dep = Join-Path $folder 'Dependency' | & (Join-Path $projectScripts 'New-DotNetLibraryProject.ps1')
+        $app = Join-Path $folder 'App' | & (Join-Path $projectScripts 'New-DotNetLibraryProject.ps1')
+        $solution = Join-Path $folder "App.$Extension" | & (Join-Path $solutionScripts 'New-DotNetSolution.ps1')
+        $null = & (Join-Path $solutionScripts 'Add-DotNetSolutionProject.ps1') $solution -Project $app,$dep -SolutionFolder 'Group/Nested'
+        $null = dotnet add $app reference $dep
+        $LASTEXITCODE | Should -Be 0
+        $original = [IO.File]::ReadAllText($solution)
+        $appHash = (Get-FileHash -LiteralPath $app).Hash
+        $new = (New-Item -ItemType Directory -Path (Join-Path $folder 'Libraries')).FullName
+        Move-Item -LiteralPath (Split-Path $dep) -Destination $new
+        $update = Join-Path $solutionScripts 'Update-DotNetSolutionAfterModificationFolders.ps1'
+        $null = & $update $solution -ModifiedFolder $new -WhatIf
+        [IO.File]::ReadAllText($solution) | Should -BeExactly $original
+        (Get-FileHash -LiteralPath $app).Hash | Should -Be $appHash
+        $duplicate = Join-Path $new 'Dependency.csproj'
+        Copy-Item -LiteralPath (Join-Path $new 'Dependency/Dependency.csproj') -Destination $duplicate
+        { & $update $solution -ModifiedFolder $new } | Should -Throw '*Ambiguous*'
+        [IO.File]::ReadAllText($solution) | Should -BeExactly $original
+        (Get-FileHash -LiteralPath $app).Hash | Should -Be $appHash
+        Remove-Item -LiteralPath $duplicate
+        & $update $solution -ModifiedFolder $new | Should -Be $solution
+        $separator = if ($Extension -eq 'sln') { '\' } else { '/' }
+        $relative = "Dependency${separator}Dependency.csproj"
+        [IO.File]::ReadAllText($solution) | Should -BeExactly ($original.Replace($relative,"Libraries${separator}$relative"))
+        ([xml](Get-Content $app -Raw)).SelectSingleNode('//ProjectReference').Include.Replace('\','/') | Should -Be '../Libraries/Dependency/Dependency.csproj'
+        $hashes = @(Get-FileHash -LiteralPath $solution,$app).Hash
+        & $update $solution -ModifiedFolder $folder -RepairOnly | Should -Be $solution
+        @(Get-FileHash -LiteralPath $solution,$app).Hash | Should -Be $hashes
+        dotnet build $solution --nologo | Out-Null
+        $LASTEXITCODE | Should -Be 0
+    }
+
     It 'refreshes selected members while preserving placement and skipping unrelated missing members' -ForEach @(
         @{ Extension = 'sln' },
         @{ Extension = 'slnx' }

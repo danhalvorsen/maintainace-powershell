@@ -56,6 +56,11 @@ Manifest changes are deliberately separate from npm installation.
 
 ## Filesystem
 
+For Git-aware discovery, import `library/internal/Fragment.psm1` and pipe
+[Get-GitChange](library/internal/Fragments/Git/documentation/README-Get-GitChange.md) into
+[Resolve-GitProject](library/internal/Fragments/Git/documentation/README-Resolve-GitProject.md)
+to list the nearest owning .NET projects and Node packages without building them.
+
 ```powershell
 '.\packages' | .\library\folders\actions\Get-Folder.ps1 -Pattern '*-adapter'
 '.\library\templates\modules\package.json' | .\library\folders\actions\Copy-File.ps1 -Destination '.\package.json'
@@ -154,6 +159,7 @@ unless a sample specifies another working directory.
 - [New-DotNetProject.ps1](library/dotnet/Projects/documentation/README-New-DotNetProject.md)
 - [New-DotNetTestProject.ps1](library/dotnet/Projects/documentation/README-New-DotNetTestProject.md)
 - [Test-DotNetProject.ps1](library/dotnet/Projects/documentation/README-Test-DotNetProject.md)
+- [Test Git-changed .NET projects](library/dotnet/dotnet-test/run-test-on-projects-that-is-git-changed/documentation/README-Test-GitChangedDotNetProject.md)
 
 ### library/dotnet/Projects/Nuget
 
@@ -177,6 +183,8 @@ unless a sample specifies another working directory.
 - [New-DotNetSolution.ps1](library/dotnet/Solution/documentation/README-New-DotNetSolution.md)
 - [Remove-DotNetSolutionProject.ps1](library/dotnet/Solution/documentation/README-Remove-DotNetSolutionProject.md)
 - [Refresh solution projects after folder changes](library/dotnet/Solution/documentation/README-Update-DotNetSolutionAfterModificationFolders.md)
+- [Extract a SQL Server schema to disk](library/dotnet/Database/documentation/README-Export-SqlDatabaseSchema.md)
+- [Export SQL Server schema and data](library/dotnet/Database/documentation/README-Export-SqlDatabaseBacpac.md) and [import a BACPAC](library/dotnet/Database/documentation/README-Import-SqlDatabaseBacpac.md)
 
 ### library/folders/actions
 

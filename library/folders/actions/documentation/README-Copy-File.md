@@ -4,6 +4,8 @@
 
 Copies one existing file to an explicit destination file path. The destination parent must exist. An existing destination is preserved unless `-Overwrite` is supplied. Returns the absolute destination path; supports WhatIf.
 
+This entry point delegates to the [Copy-File function](../../../internal/Fragments/FileSystem/Actions/documentation/README-Copy-File.md).
+
 ## Samples
 
 Run samples from the library root. Replace example paths with your own.

@@ -6,6 +6,18 @@ Composition root for shared capability functions after the fragment migration. R
 
 ## Samples
 
+The [filesystem actions](../Fragments/FileSystem/Actions) can also be called directly:
+
+```powershell
+Import-Module .\internal\Fragment.psm1
+'C:\src\demo' | New-Folder | Get-File -Pattern '*.ps1' -Recurse
+```
+
+Use `Add-FolderFile` to copy a set of files into a directory without overwriting existing files by default.
+
+For .NET folder moves, [plan project relocations](../Fragments/DotNet/Projects/documentation/README-Get-DotNetRelocationPlan.md)
+before [applying the path changes](../Fragments/DotNet/Projects/documentation/README-Set-DotNetRelocationPlan.md).
+
 For Azure workflows, use [Assert-AzContext](../Fragments/Azure/documentation/README-Assert-AzContext.md)
 to check an explicit target before passing the context to another command.
 Use [Connect-AzSessionAccount](../Fragments/Azure/documentation/README-Connect-AzSessionAccount.md)
