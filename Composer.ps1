@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'library/internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
 
-$scriptFile = Get-FragmentPath $ScriptPath -Existing
+$scriptFile = Get-Path $ScriptPath -Existing
 if ([IO.Path]::GetExtension($scriptFile) -ne '.ps1' -or -not [IO.File]::Exists($scriptFile)) {
     throw "Not a PowerShell script: $scriptFile"
 }

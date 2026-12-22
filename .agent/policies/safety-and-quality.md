@@ -35,8 +35,10 @@ checkout you have not inspected.
 
 ## Per-script documentation
 
-Every `.ps1` and `.psm1`, including internal and test scripts, has an adjacent
-`README-<ScriptBaseName>.md` with these exact headings:
+Every `.ps1` and `.psm1` under `library/`, including tests and internal helpers,
+has a `documentation/README-<ScriptBaseName>.md` relative to the script's folder.
+Keep folder indexes (`README.md`) in place and guides for scripts outside
+`library/` beside their scripts. Each guide has these exact headings:
 
 ```markdown
 ## Description

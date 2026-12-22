@@ -1,7 +1,7 @@
 # NPM template profiles
 
 Descriptors in profiles/ are discovered by
-[Get-NpmTemplateProfile.ps1](../../node/Templates/README-Get-NpmTemplateProfile.md).
+[Get-NpmTemplateProfile.ps1](../../node/Templates/documentation/README-Get-NpmTemplateProfile.md).
 The version-1 contract has a stable id, exact version, kind, description,
 manifest path, config path and entry path (null for workspaces). Paths are
 relative to the template root. The initializer binds the validated Name to

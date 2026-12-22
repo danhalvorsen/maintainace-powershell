@@ -18,7 +18,7 @@ begin {
 }
 
 process {
-    $folder = Get-FragmentPath $Path
+    $folder = Get-Path $Path
     $workspaceName = if ($Name) { $Name } else { [IO.Path]::GetFileName([IO.Path]::TrimEndingDirectorySeparator($folder)) }
     Assert-NpmPackageName $workspaceName
     Assert-NpmPackageName $ApplicationName

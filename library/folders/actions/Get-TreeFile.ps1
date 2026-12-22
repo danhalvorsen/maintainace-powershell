@@ -11,7 +11,7 @@ begin {
     Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
 }
 process {
-    $directory = Get-FragmentPath $Root -Existing
+    $directory = Get-Path $Root -Existing
     $rootItem = Get-Item -LiteralPath $directory -Force
     if (-not $rootItem.PSIsContainer -or ($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         throw "Expected an unlinked directory: $directory"

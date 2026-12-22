@@ -22,7 +22,7 @@ begin {
 
 process {
     Assert-NpmPackageName $Name
-    $folder = Get-FragmentPath $Path
+    $folder = Get-Path $Path
     $profileId = if ($Profile) { $Profile } else { $Kind.ToLowerInvariant() }
     $selected = & $getProfile -Id $profileId -Version $ProfileVersion
     if ($selected.Kind -cne $Kind) { throw "Profile '$profileId' is not for kind '$Kind'." }

@@ -11,15 +11,15 @@ begin {
 }
 
 process {
-    $full = Get-FragmentPath $Path -Existing
-    $document = Read-FragmentJson $full
-    $parent = Find-FragmentJsonParent -Object $document -Key $Key -AllowMissing
+    $full = Get-Path $Path -Existing
+    $document = Read-Json $full
+    $parent = Find-JsonParent -Object $document -Key $Key -AllowMissing
     if ($null -eq $parent -or -not $parent.Contains($Key[-1])) {
         Write-Verbose "Property already absent: $($Key[-1])"
         $full
     } elseif ($PSCmdlet.ShouldProcess($full, "Remove JSON property: $($Key -join ' / ')")) {
         $parent.Remove($Key[-1])
-        Write-FragmentJson -Path $full -Value $document -Replace
+        Write-Json -Path $full -Value $document -Replace
         $full
     }
 }

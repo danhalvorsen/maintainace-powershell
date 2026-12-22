@@ -11,7 +11,7 @@ begin {
 }
 
 process {
-    $document = Read-FragmentJson $Path
-    $parent = Find-FragmentJsonParent -Object $document -Key $Key -AllowMissing
+    $document = Read-Json $Path
+    $parent = Find-JsonParent -Object $document -Key $Key -AllowMissing
     $null -ne $parent -and $parent.Contains($Key[-1])
 }

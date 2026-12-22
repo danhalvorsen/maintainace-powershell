@@ -17,8 +17,8 @@ for repeatable composition.
 
 ## Script documentation
 
-- [Add-NuGetPackage.ps1](README-Add-NuGetPackage.md)
-- [Get-DotNetNuGetInventory.ps1](README-Get-DotNetNuGetInventory.md)
-- [Get-DotNetProjectPackage.ps1](README-Get-DotNetProjectPackage.md)
-- [Get-NuGetPackage.ps1](README-Get-NuGetPackage.md)
-- [Remove-NuGetPackage.ps1](README-Remove-NuGetPackage.md)
+- [Add-NuGetPackage.ps1](documentation/README-Add-NuGetPackage.md)
+- [Get-DotNetNuGetInventory.ps1](documentation/README-Get-DotNetNuGetInventory.md)
+- [Get-DotNetProjectPackage.ps1](documentation/README-Get-DotNetProjectPackage.md)
+- [Get-NuGetPackage.ps1](documentation/README-Get-NuGetPackage.md)
+- [Remove-NuGetPackage.ps1](documentation/README-Remove-NuGetPackage.md)

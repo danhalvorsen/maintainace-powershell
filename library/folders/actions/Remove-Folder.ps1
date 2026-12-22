@@ -11,7 +11,7 @@ begin {
 }
 
 process {
-    $full = Get-FragmentPath $Path
+    $full = Get-Path $Path
     $root = [IO.Path]::GetPathRoot($full)
     if ([IO.Path]::TrimEndingDirectorySeparator($full) -eq [IO.Path]::TrimEndingDirectorySeparator($root)) {
         throw "Refusing to remove a volume root: $full"

@@ -3,6 +3,8 @@
 This standalone library provides small, reusable PowerShell fragments for
 initial creation and ongoing maintenance. Compose compatible typed inputs and
 outputs; keep project-specific workflows in their consuming repositories.
+The [distribution contract](.agent/policies/architecture.md#distribution-contract)
+defines how these fragments are to be delivered as terminal commands.
 
 ## Layout
 
@@ -19,7 +21,7 @@ and the [add-feature-area skill](.agent/skills/add-feature-area/SKILL.md).
 Identify the existing owner, define the smallest useful operations and their
 contracts, then add isolated fragments under `library/<area>/`. Reuse existing
 helpers, preserve public entry points and make mutation explicit. Add templates
-only when required, adjacent Description/Samples documentation, isolated Pester
+only when required, feature guides under `documentation/`, isolated Pester
 tests and an example composition. Keep modules as loaders for independently
 owned functions and avoid implicit global state.
 

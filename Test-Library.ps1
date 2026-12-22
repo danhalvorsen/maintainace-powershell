@@ -31,7 +31,8 @@ foreach ($file in $files) {
 }
 
 $dependency = Import-PowerShellDataFile -LiteralPath (Join-Path $testRoot 'dependencies.psd1')
-if (-not (Get-Module -ListAvailable -Name $dependency.Name | Where-Object Version -eq ([version]$dependency.Version))) {
+$testModule = Join-Path $libraryRoot 'powershell/Modules/Test-PowerShellModule.ps1'
+if (-not (& $testModule -Name $dependency.Name -RequiredVersion $dependency.Version)) {
     throw "Required module $($dependency.Name) $($dependency.Version) is missing. Run pnpm run setup."
 }
 Import-Module -Name $dependency.Name -RequiredVersion $dependency.Version -Verbose:$false -ErrorAction Stop

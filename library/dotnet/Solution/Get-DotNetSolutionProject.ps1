@@ -11,9 +11,9 @@ begin {
 }
 
 process {
-    $path = Get-FragmentSolution $Solution
+    $path = Get-Solution $Solution
     $directory = [IO.Path]::GetDirectoryName($path)
-    $result = Invoke-FragmentCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments @('sln', $path, 'list')
+    $result = Invoke-NativeCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments @('sln', $path, 'list')
     $result | Where-Object { $_ -match '\.[^\\/]*proj$' } |
         ForEach-Object { [IO.Path]::GetFullPath($_.Trim(), $directory) } |
         Where-Object { $_ -like $Query } |

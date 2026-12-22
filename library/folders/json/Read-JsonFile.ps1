@@ -9,4 +9,4 @@ begin {
     Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
 }
 
-process { Read-FragmentJson -Path $Path }
+process { Read-Json -Path $Path }

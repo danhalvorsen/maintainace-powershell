@@ -13,7 +13,7 @@ begin {
 }
 
 process {
-    $scriptFile = Get-FragmentPath $ScriptPath -Existing
+    $scriptFile = Get-Path $ScriptPath -Existing
     if (-not [IO.File]::Exists($scriptFile)) { throw "Not a script file: $scriptFile" }
     $folders = @(& (Join-Path $PSScriptRoot 'Get-Folder.ps1') -Path $BaseFolder -Recurse:$Recurse)
     $command = Get-Command -Name $scriptFile

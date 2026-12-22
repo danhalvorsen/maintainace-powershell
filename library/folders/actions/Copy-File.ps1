@@ -12,8 +12,8 @@ begin {
 }
 
 process {
-    $source = Get-FragmentPath $Path -Existing
-    $target = Get-FragmentPath $Destination
+    $source = Get-Path $Path -Existing
+    $target = Get-Path $Destination
     if (-not [IO.File]::Exists($source)) { throw "Not a file: $source" }
     if ([IO.Directory]::Exists($target)) { throw "Destination must be a file path: $target" }
     if (-not [IO.Directory]::Exists([IO.Path]::GetDirectoryName($target))) {

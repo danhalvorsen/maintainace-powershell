@@ -9,7 +9,10 @@ description: Assemble existing PowerShell fragments into a narrowly scoped workf
    change planning and mutations when the task changes system state.
 2. Inspect the existing fragments and their actual parameters/output contracts.
    Confirm the pipeline types and cardinality. Reuse existing operations or
-   introduce the smallest missing compatible leaf/adapter.
+   introduce the smallest missing compatible leaf/adapter. Delegate discovery,
+   validation and CLI calls to their existing owners instead of copying them.
+   Check for reuse inside the participating fragments as well as in the entry
+   point. Do not introduce a dependency between leaves with different contracts.
 3. Write a small composition using explicit parameters and ordered fragment
    calls. Prefer pipeline composition where contracts match. Invoke existing
    module functions or script paths; avoid copying their bodies. Resolve the

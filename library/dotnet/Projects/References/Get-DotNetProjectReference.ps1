@@ -10,9 +10,9 @@ begin {
 }
 
 process {
-    $path = Get-FragmentProject $Project
+    $path = Get-Project $Project
     $directory = [IO.Path]::GetDirectoryName($path)
-    $result = Invoke-FragmentCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments @('reference', 'list', '--project', $path)
+    $result = Invoke-NativeCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments @('reference', 'list', '--project', $path)
     $result | Where-Object { $_ -match '\.[^\\/]*proj$' } |
         ForEach-Object { [IO.Path]::GetFullPath($_.Trim(), $directory) }
 }

@@ -12,7 +12,7 @@ begin {
 }
 
 process {
-    $folder = Get-FragmentPath $Path
+    $folder = Get-Path $Path
     $projectName = [IO.Path]::GetFileName([IO.Path]::TrimEndingDirectorySeparator($folder))
     $target = Join-Path $folder "$projectName.csproj"
     if ([IO.File]::Exists($target)) {

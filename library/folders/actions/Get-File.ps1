@@ -12,7 +12,7 @@ begin {
 }
 
 process {
-    $full = Get-FragmentPath $Path -Existing
+    $full = Get-Path $Path -Existing
     if (-not (Test-Path -LiteralPath $full -PathType Container)) { throw "Not a directory: $full" }
     Get-ChildItem -LiteralPath $full -File -Recurse:$Recurse |
         Where-Object { $_.Name -like $Pattern -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |

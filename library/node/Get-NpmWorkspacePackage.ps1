@@ -11,10 +11,10 @@ begin {
 }
 
 process {
-    $folder = Get-FragmentPath $Root -Existing
+    $folder = Get-Path $Root -Existing
     $manifest = Join-Path $folder 'package.json'
     if (-not [IO.File]::Exists($manifest)) { throw "Workspace manifest not found: $manifest" }
-    $workspace = Read-FragmentJson $manifest
+    $workspace = Read-Json $manifest
     if ($workspace['workspaces'] -notcontains 'packages/*' -or
         $workspace['workspaces'] -notcontains 'application') {
         throw "Not a supported npm workspace: $folder"

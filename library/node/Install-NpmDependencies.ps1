@@ -18,7 +18,7 @@ process {
     $folder = [IO.Path]::GetDirectoryName($file)
     $action = if ($Clean) { 'ci' } else { 'install' }
     if ($PSCmdlet.ShouldProcess($folder, "npm $action")) {
-        Invoke-FragmentCommand -Verbose:($VerbosePreference -eq 'Continue') -Command npm -Arguments @('--prefix', $folder, $action) |
+        Invoke-NativeCommand -Verbose:($VerbosePreference -eq 'Continue') -Command npm -Arguments @('--prefix', $folder, $action) |
             ForEach-Object { Write-Verbose $_ }
         $file
     }

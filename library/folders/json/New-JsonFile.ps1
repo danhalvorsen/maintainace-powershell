@@ -11,10 +11,10 @@ begin {
 }
 
 process {
-    $full = Get-FragmentPath $Path
+    $full = Get-Path $Path
     if (Test-Path -LiteralPath $full) { throw "Already exists: $full" }
     if ($PSCmdlet.ShouldProcess($full, 'Create JSON file')) {
-        Write-FragmentJson -Path $full -Value $Value
+        Write-Json -Path $full -Value $Value
         Write-Verbose "Created JSON: $full"
         $full
     }

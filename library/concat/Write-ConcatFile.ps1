@@ -7,14 +7,14 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
-$rootPath = Get-FragmentPath $Root -Existing
-$output = Get-FragmentPath $OutputPath
+$rootPath = Get-Path $Root -Existing
+$output = Get-Path $OutputPath
 $marker = '===== REPOSITORY CONTEXT ====='
 $comparison = if ($IsWindows) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
 $seen = [Collections.Generic.HashSet[string]]::new($comparison)
 $entries = @(foreach ($path in $Paths) {
-    $full = Get-FragmentPath $path -Existing
-    $relative = Get-FragmentRelativePath -Root $rootPath -Path $full -RejectLinks
+    $full = Get-Path $path -Existing
+    $relative = Get-RelativePath -Root $rootPath -Path $full -RejectLinks
     if (-not [IO.File]::Exists($full) -or $comparison.Equals($full, $output) -or -not $seen.Add($full)) {
         throw "Invalid, duplicate or output source: $full"
     }

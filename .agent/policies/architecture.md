@@ -22,7 +22,12 @@ Consuming workflow -> Composer / composition -> domain fragments
 | `library/dotnet/Projects/` | Project discovery, creation, build, test, NuGet and references |
 | `library/dotnet/Solution/` | Solution discovery and project membership operations |
 | `library/internal/` | Shared implementation details, including nested `Fragments/` |
+| `library/internal/Fragments/Azure/` | Shared Azure sign-in, subscription and context helpers |
+| `library/azure/entra-id/` | Major user-facing Entra operations only (e.g. create, modify or delete an app registration); sole home for template-driven Entra workflow entry points |
+| `library/internal/Fragments/Azure/entra-id/` | Small reusable Entra functions consumed by features, not workflow entry points |
+| `library/internal/Fragments/Azure/graphApi/` | Reusable Microsoft Graph API operations; keep Entra feature policy out of this layer |
 | `library/templates/` | Reusable configuration and source templates, grouped by owning capability |
+| `library/templates/bicep/` | Bicep sources, example inputs and snapshots; Entra templates live under `azure-entra-id/` |
 | `library/tests/` | Isolated unit, contract and composition tests |
 | `library/certificates/` | Certificate lifecycle; existing root path is a compatibility wrapper |
 | `library/powershell/Modules/` | Explicit version discovery, repository operations and session import |
@@ -32,8 +37,8 @@ Names and casing above describe the current baseline; verify the actual tree. Ne
 VS operations normally belong to .NET; VS Code settings normally belong to
 filesystem/JSON unless a capability has independent editor semantics.
 
-Proposed extension areas include `library/query/`, `library/graph-api/`, `library/entra/`,
-and `library/catalog/`. Introduce them only when requested, using the
+Proposed extension areas include `library/query/` and `library/catalog/`.
+Introduce them only when requested, using the
 add-feature-area workflow. Do not create empty areas or introduce a new domain
 merely to relocate a generic helper. Prefer adding a sub-capability to the
 existing owner. Keep domain semantics separate from technical providers.
@@ -52,6 +57,19 @@ body may run. Do not convert an entire domain to modules without approval.
 Preserve old entry points through thin delegating wrappers when migration is
 necessary and test both invocation modes. Module import must not create files,
 connect to services, install packages or otherwise modify external resources.
+
+### Distribution contract
+
+Deliver the public commands as a versioned PowerShell module. An explicit
+current-user installation must place it in a standard user module directory
+on `$env:PSModulePath`, where PowerShell can auto-load it on first use. Do not
+edit the user's profile. Exported commands and existing script entry points
+must share the same implementation.
+
+**Acceptance test:** After installing for a test user, start `pwsh -NoProfile`
+outside the checkout. Without changing directory, modifying `$env:PSModulePath`,
+or calling `Import-Module`, invoke an exported command by name, pipe its output
+to a second exported command, and verify the resulting value.
 
 ## Dependency and extension rules
 

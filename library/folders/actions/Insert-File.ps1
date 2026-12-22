@@ -12,9 +12,9 @@ begin {
 }
 
 process {
-    $folder = Get-FragmentPath $Path
+    $folder = Get-Path $Path
     $sources = @($Files | ForEach-Object {
-        $source = Get-FragmentPath $_ -Existing
+        $source = Get-Path $_ -Existing
         if (-not [IO.File]::Exists($source)) { throw "Not a file: $source" }
         $source
     })

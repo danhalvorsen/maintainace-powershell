@@ -11,11 +11,11 @@ begin {
 }
 
 process {
-    $path = Get-FragmentProject $Project
+    $path = Get-Project $Project
     $arguments = @('build', $path)
     if ($NoRestore) { $arguments += '--no-restore' }
     if ($PSCmdlet.ShouldProcess($path, 'Build .NET project')) {
-        Invoke-FragmentCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments $arguments | ForEach-Object { Write-Verbose $_ }
+        Invoke-NativeCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments $arguments | ForEach-Object { Write-Verbose $_ }
         $path
     }
 }

@@ -1,0 +1,79 @@
+# ==========================================
+# PowerShell Build & Release Artifacts
+# ==========================================
+/out/
+/output/
+/dist/
+/build/
+/Release/
+/artifacts/
+*.nupkg
+
+# ==========================================
+# PowerShell Dependencies (PSDepend / Save-Module)
+# ==========================================
+/Modules/
+/RequiredModules/
+/Dependencies/
+/tools/
+
+# ==========================================
+# Testing & Code Coverage (Pester / PSScriptAnalyzer)
+# ==========================================
+TestResults.xml
+*TestResults*.xml
+coverage.xml
+*coverage*.xml
+*.gcov
+/TestResults/
+
+# ==========================================
+# Logs, Transcripts & Temporary Data
+# ==========================================
+*.log
+*transcript*.txt
+*.tmp
+*.temp
+*.bak
+*.swp
+
+# ==========================================
+# Secrets, Certificates & Local Overrides
+# ==========================================
+*.pfx
+*.p12
+*.pem
+*.key
+*.cer
+*.crt
+*secret*
+*credential*
+*.local.ps1
+*.local.psd1
+*.local.json
+.env
+.env.*
+
+# ==========================================
+# Editors & IDEs (VS Code, PowerShell ISE)
+# ==========================================
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# ==========================================
+# OS Generated Files (Windows / macOS)
+# ==========================================
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+
+# ==========================================
+# Noise
+# ==========================================
+*.patch

@@ -12,16 +12,16 @@ param(
 begin {
     $ErrorActionPreference = 'Stop'
     Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
-    $rootPath = Get-FragmentPath $Root -Existing
-    $output = if ($OutputPath) { Get-FragmentPath $OutputPath }
+    $rootPath = Get-Path $Root -Existing
+    $output = if ($OutputPath) { Get-Path $OutputPath }
     if ($Policy.schemaVersion -ne 1) { throw 'Unsupported concat policy version.' }
     foreach ($key in @('includedExtensions', 'includedFileNames', 'excludedFileNames', 'excludedPatterns')) {
         if ($Policy[$key] -isnot [array]) { throw "Invalid concat policy property: $key" }
     }
 }
 process {
-    $full = Get-FragmentPath $Path -Existing
-    $relative = Get-FragmentRelativePath -Root $rootPath -Path $full
+    $full = Get-Path $Path -Existing
+    $relative = Get-RelativePath -Root $rootPath -Path $full
     $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
     $item = Get-Item -LiteralPath $full -Force
     $eligible = -not $item.PSIsContainer -and

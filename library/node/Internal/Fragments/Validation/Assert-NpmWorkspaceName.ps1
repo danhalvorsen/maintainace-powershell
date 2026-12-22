@@ -9,7 +9,7 @@ function Assert-NpmWorkspaceName {
     $manifests = @(& (Join-Path $PSScriptRoot '../../../Get-NpmWorkspacePackage.ps1') -Root $Root -IncludeRoot)
     foreach ($manifest in $manifests) {
         if ([string]::Equals($manifest, $targetManifest, $comparison)) { continue }
-        $package = Read-FragmentJson $manifest
+        $package = Read-Json $manifest
         if ($package['name'] -ceq $Name) { throw "Package name already exists in workspace: $Name ($manifest)" }
     }
 }

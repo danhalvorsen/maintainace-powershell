@@ -6,6 +6,9 @@ Validates repository-owned PowerShell scripts, modules and manifests, then runs 
 
 ## Samples
 
+The runner uses [the shared module presence check](library/powershell/Modules/documentation/README-Test-PowerShellModule.md)
+before importing Pester in the runner's scope.
+
 Run samples from the repository root. Replace example paths with your own.
 
 ### Run syntax and unit tests

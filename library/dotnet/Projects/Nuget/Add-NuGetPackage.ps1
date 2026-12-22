@@ -13,12 +13,12 @@ begin {
 }
 
 process {
-    $path = Get-FragmentProject $Project
+    $path = Get-Project $Project
     $arguments = @('package', 'add', $PackageName, '--project', $path)
     if ($Version) { $arguments += @('--version', $Version) }
     if ($NoRestore) { $arguments += '--no-restore' }
     if ($PSCmdlet.ShouldProcess($path, "Add NuGet package $PackageName")) {
-        Invoke-FragmentCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments $arguments | ForEach-Object { Write-Verbose $_ }
+        Invoke-NativeCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments $arguments | ForEach-Object { Write-Verbose $_ }
         $path
     }
 }

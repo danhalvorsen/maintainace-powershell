@@ -12,10 +12,10 @@ begin {
 }
 
 process {
-    $path = Get-FragmentProject $Project
+    $path = Get-Project $Project
     $arguments = @('package', 'list', '--project', $path, '--format', 'json', '--output-version', '1')
     if ($IncludeTransitive) { $arguments += '--include-transitive' }
     if (-not $Restore) { $arguments += '--no-restore' }
-    $result = Invoke-FragmentCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments $arguments
+    $result = Invoke-NativeCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments $arguments
     $result -join "`n" | ConvertFrom-Json -DateKind String
 }

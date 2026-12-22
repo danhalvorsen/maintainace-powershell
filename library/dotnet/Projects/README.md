@@ -42,25 +42,25 @@ Run examples from the library root. Change the example paths to your solution.
 
 ### Projects
 
-- [Build-DotNetProject.ps1](README-Build-DotNetProject.md)
-- [DotNetProject.ps1](README-DotNetProject.md)
-- [Get-DotNetProject.ps1](README-Get-DotNetProject.md)
-- [Invoke-DotNetProject.ps1](README-Invoke-DotNetProject.md)
-- [New-DotNetLibraryProject.ps1](README-New-DotNetLibraryProject.md)
-- [New-DotNetProject.ps1](README-New-DotNetProject.md)
-- [New-DotNetTestProject.ps1](README-New-DotNetTestProject.md)
-- [Test-DotNetProject.ps1](README-Test-DotNetProject.md)
+- [Build-DotNetProject.ps1](documentation/README-Build-DotNetProject.md)
+- [DotNetProject.ps1](documentation/README-DotNetProject.md)
+- [Get-DotNetProject.ps1](documentation/README-Get-DotNetProject.md)
+- [Invoke-DotNetProject.ps1](documentation/README-Invoke-DotNetProject.md)
+- [New-DotNetLibraryProject.ps1](documentation/README-New-DotNetLibraryProject.md)
+- [New-DotNetProject.ps1](documentation/README-New-DotNetProject.md)
+- [New-DotNetTestProject.ps1](documentation/README-New-DotNetTestProject.md)
+- [Test-DotNetProject.ps1](documentation/README-Test-DotNetProject.md)
 
 ### Nuget
 
-- [Add-NuGetPackage.ps1](Nuget/README-Add-NuGetPackage.md)
-- [Get-DotNetNuGetInventory.ps1](Nuget/README-Get-DotNetNuGetInventory.md)
-- [Get-DotNetProjectPackage.ps1](Nuget/README-Get-DotNetProjectPackage.md)
-- [Get-NuGetPackage.ps1](Nuget/README-Get-NuGetPackage.md)
-- [Remove-NuGetPackage.ps1](Nuget/README-Remove-NuGetPackage.md)
+- [Add-NuGetPackage.ps1](Nuget/documentation/README-Add-NuGetPackage.md)
+- [Get-DotNetNuGetInventory.ps1](Nuget/documentation/README-Get-DotNetNuGetInventory.md)
+- [Get-DotNetProjectPackage.ps1](Nuget/documentation/README-Get-DotNetProjectPackage.md)
+- [Get-NuGetPackage.ps1](Nuget/documentation/README-Get-NuGetPackage.md)
+- [Remove-NuGetPackage.ps1](Nuget/documentation/README-Remove-NuGetPackage.md)
 
 ### References
 
-- [Add-DotNetProjectReference.ps1](References/README-Add-DotNetProjectReference.md)
-- [Get-DotNetProjectReference.ps1](References/README-Get-DotNetProjectReference.md)
-- [Remove-DotNetProjectReference.ps1](References/README-Remove-DotNetProjectReference.md)
+- [Add-DotNetProjectReference.ps1](References/documentation/README-Add-DotNetProjectReference.md)
+- [Get-DotNetProjectReference.ps1](References/documentation/README-Get-DotNetProjectReference.md)
+- [Remove-DotNetProjectReference.ps1](References/documentation/README-Remove-DotNetProjectReference.md)

@@ -11,7 +11,7 @@ begin {
 }
 
 process {
-    $full = Get-FragmentPath $Path
+    $full = Get-Path $Path
     switch ($Kind) {
         'Any'    { Test-Path -LiteralPath $full }
         'File'   { Test-Path -LiteralPath $full -PathType Leaf }

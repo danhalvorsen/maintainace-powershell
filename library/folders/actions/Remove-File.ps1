@@ -10,7 +10,7 @@ begin {
 }
 
 process {
-    $full = Get-FragmentPath $Path
+    $full = Get-Path $Path
     if (-not ([IO.File]::Exists($full))) {
         if (Test-Path -LiteralPath $full) { throw "Wrong path type: $full" }
         Write-Verbose "Already absent: $full"

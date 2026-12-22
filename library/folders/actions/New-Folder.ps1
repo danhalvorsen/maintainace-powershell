@@ -10,7 +10,7 @@ begin {
 }
 
 process {
-    $full = Get-FragmentPath $Path
+    $full = Get-Path $Path
     if ([IO.Directory]::Exists($full)) {
         Write-Verbose "Already exists: $full"
         $full

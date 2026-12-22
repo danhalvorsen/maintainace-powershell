@@ -10,16 +10,16 @@ begin {
 }
 
 process {
-    $target = Get-FragmentPath $Path
+    $target = Get-Path $Path
     $format = [IO.Path]::GetExtension($target).TrimStart('.').ToLowerInvariant()
     if ($format -notin @('sln', 'slnx')) { throw "Expected a .sln or .slnx path: $target" }
     if ([IO.File]::Exists($target)) {
         $target
     } elseif ($PSCmdlet.ShouldProcess($target, 'Create solution')) {
-        Invoke-FragmentCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments @('new', 'sln', '--name',
+        Invoke-NativeCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments @('new', 'sln', '--name',
             [IO.Path]::GetFileNameWithoutExtension($target), '--output',
             [IO.Path]::GetDirectoryName($target), '--format', $format) |
             ForEach-Object { Write-Verbose $_ }
-        Get-FragmentSolution $target
+        Get-Solution $target
     }
 }

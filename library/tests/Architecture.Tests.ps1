@@ -19,18 +19,39 @@ BeforeAll {
 }
 
 Describe 'Workspace architecture' {
+    It 'keeps test scripts under directories matching their source owners' {
+        $testRoot = Join-Path $libraryRoot 'tests'
+        $misplaced = foreach ($suite in Get-ChildItem -LiteralPath $testRoot -Recurse -File -Filter '*.ps1') {
+            $relative = [IO.Path]::GetRelativePath($testRoot, $suite.DirectoryName)
+            if ($relative -eq '.') {
+                if ($suite.Name -ne 'Architecture.Tests.ps1') { $suite.FullName }
+            } elseif (-not [IO.Directory]::Exists((Join-Path $libraryRoot $relative))) {
+                $suite.FullName
+            }
+        }
+        $misplaced | Should -BeNullOrEmpty
+    }
+
     It 'has the canonical library and test entry points' {
         foreach ($relative in @('Composer.ps1', 'Test-Library.ps1', 'library/internal/Fragment.psm1',
-                'library/tests/Architecture.Tests.ps1', 'library/tests/Npm.Tests.ps1')) {
+                'library/tests/Architecture.Tests.ps1', 'library/tests/node/Npm.Tests.ps1')) {
             Test-Path -LiteralPath (Join-Path $repositoryRoot $relative) -PathType Leaf | Should -BeTrue -Because $relative
         }
         $scripts.Count | Should -BeGreaterThan 0
     }
 
-    It 'documents every script and module with adjacent Description and Samples headings' {
+    It 'documents every script and module in its designated guide directory' {
         $violations = @(
             foreach ($script in $scripts) {
-                $guide = Join-Path $script.DirectoryName "README-$($script.BaseName).md"
+                $parts = [IO.Path]::GetRelativePath($repositoryRoot, $script.FullName) -split '[\\/]'
+                $directory = $script.DirectoryName
+                if ($parts[0] -eq 'library') {
+                    if (Test-Path -LiteralPath (Join-Path $directory "README-$($script.BaseName).md")) {
+                        "Misplaced guide beside script: $($script.FullName)"
+                    }
+                    $directory = Join-Path $directory 'documentation'
+                }
+                $guide = Join-Path $directory "README-$($script.BaseName).md"
                 if (-not (Test-Path -LiteralPath $guide -PathType Leaf)) {
                     "Missing guide: $guide"
                     continue

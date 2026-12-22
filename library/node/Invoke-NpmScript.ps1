@@ -17,7 +17,7 @@ process {
     $file = Get-NpmManifestPath $Path
     $folder = [IO.Path]::GetDirectoryName($file)
     if ($PSCmdlet.ShouldProcess($folder, "npm run $Name")) {
-        Invoke-FragmentCommand -Verbose:($VerbosePreference -eq 'Continue') -Command npm -Arguments @('--prefix', $folder, 'run', $Name) |
+        Invoke-NativeCommand -Verbose:($VerbosePreference -eq 'Continue') -Command npm -Arguments @('--prefix', $folder, 'run', $Name) |
             ForEach-Object { Write-Verbose $_ }
         $file
     }

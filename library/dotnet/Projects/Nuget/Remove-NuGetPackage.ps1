@@ -11,9 +11,9 @@ begin {
 }
 
 process {
-    $path = Get-FragmentProject $Project
+    $path = Get-Project $Project
     if ($PSCmdlet.ShouldProcess($path, "Remove NuGet package $PackageName")) {
-        Invoke-FragmentCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments @('package', 'remove', $PackageName, '--project', $path) |
+        Invoke-NativeCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments @('package', 'remove', $PackageName, '--project', $path) |
             ForEach-Object { Write-Verbose $_ }
         $path
     }

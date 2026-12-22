@@ -17,7 +17,7 @@ begin {
 }
 
 process {
-    $path = Get-FragmentPath $Root -Existing
+    $path = Get-Path $Root -Existing
     $workspace = & (Join-Path $jsonRoot 'Read-JsonFile.ps1') -Path (Join-Path $path 'package.json')
     if ($workspace['workspaces'] -notcontains 'packages/*') { throw "Not a packages workspace: $path" }
     $effectiveName = if ($PackageName) { $PackageName } else { $Name }

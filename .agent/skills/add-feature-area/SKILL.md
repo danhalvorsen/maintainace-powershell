@@ -9,7 +9,7 @@ Read `AGENTS.md` and its policies first. Read the architecture charter when
 present. A feature area is a reusable resource/capability family, not a
 project-specific workflow or a new location for a generic helper.
 
-1. **Locate ownership.** Inspect the actual tree, adjacent documentation,
+1. **Locate ownership.** Inspect the actual tree, feature documentation,
    tests, templates and existing APIs. Identify current owners and reuse
    candidates. Add a subfolder to the existing owner when possible. Explain
    why a new first-level domain is necessary before introducing it.
@@ -29,12 +29,12 @@ project-specific workflow or a new location for a generic helper.
        README.md
        <Capability>/
          Get-<Resource>.ps1
-         README-Get-<Resource>.md
+         documentation/README-Get-<Resource>.md
          New-<Resource>.ps1        # only when needed
-         README-New-<Resource>.md
+         documentation/README-New-<Resource>.md
      templates/<area>/             # only when templates are needed
-     tests/<Area>.Tests.ps1
-     tests/README-<Area>.Tests.md
+     tests/<area>/<Capability>/<Area>.Tests.ps1
+     tests/<area>/<Capability>/documentation/README-<Area>.Tests.md
    ```
 
 4. **Implement leaves before workflows.** Reuse generic filesystem/JSON,
@@ -44,15 +44,18 @@ project-specific workflow or a new location for a generic helper.
 5. **Prove one composition.** Define a compatible pipeline or explicit adapter
    using the new operation. Keep project-specific orchestration outside the
    generic library. If driven by templates, follow the template-catalog skill.
-6. **Verify and deliver.** Add tests for the leaf and composition, adjacent
+6. **Verify and deliver.** Add tests for the leaf and composition, feature
    documentation and domain/root indexes. Follow the verification policy and
    checklist. Deliver a minimal patch when requested.
 
 ## Example: Entra app registrations (proposed)
 
 Start with local catalog discovery and read-only app registration discovery.
-Introduce `library/entra/AppRegistrations/` and a `Catalog/` subfolder only after scope
-approval. Put versioned profiles under `library/templates/entra/AppRegistrations/`.
+Expose only major Entra operations under `library/azure/entra-id/`. Keep example
+checks under `library/tests/`, not alongside user-facing operations. Keep only small
+reusable Entra functions under `library/internal/Fragments/Azure/entra-id/`
+and reusable Graph API operations under `library/internal/Fragments/Azure/graphApi/`.
+Keep Entra Bicep templates under `library/templates/bicep/azure-entra-id/`.
 Reuse JSON/file helpers and official Graph functionality; add shared Graph
 transport only when actual reusable infrastructure is needed. Later increments
 can add specification validation, plan generation, creation, update, ownership,

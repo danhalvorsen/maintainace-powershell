@@ -8,14 +8,14 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
-$root = Get-FragmentPath $TemplateRoot -Existing
+$root = Get-Path $TemplateRoot -Existing
 $catalog = Join-Path $root 'npm/profiles'
 if (-not [IO.Directory]::Exists($catalog)) { throw "Profile catalog not found: $catalog" }
 
 $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $profiles = @(
     foreach ($file in Get-ChildItem -LiteralPath $catalog -File -Filter '*.json' | Sort-Object Name -CaseSensitive) {
-        $profile = Read-FragmentJson $file.FullName
+        $profile = Read-Json $file.FullName
         if ($profile.schemaVersion -ne 1 -or
             $profile.id -isnot [string] -or $profile.id -cnotmatch '^[a-z][a-z0-9-]*$' -or
             $profile.version -isnot [string] -or $profile.version -notmatch '^\d+\.\d+\.\d+$' -or
@@ -39,11 +39,11 @@ $profiles = @(
             if (-not [IO.File]::Exists($path)) {
                 throw "Template file missing or linked: $path"
             }
-            $null = Get-FragmentRelativePath -Root $root -Path $path -RejectLinks
+            $null = Get-RelativePath -Root $root -Path $path -RejectLinks
             $paths[$key] = $path
         }
-        $manifest = Read-FragmentJson $paths['manifest']
-        $config = Read-FragmentJson $paths['config']
+        $manifest = Read-Json $paths['manifest']
+        $config = Read-Json $paths['config']
         if ($manifest.name -isnot [string] -or $config.compilerOptions -isnot [System.Collections.IDictionary]) {
             throw "Invalid manifest or TypeScript config: $($file.FullName)"
         }

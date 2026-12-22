@@ -11,10 +11,10 @@ begin {
 }
 
 process {
-    $path = Get-FragmentProject $Project
-    $references = @($Reference | ForEach-Object { Get-FragmentProject $_ })
+    $path = Get-Project $Project
+    $references = @($Reference | ForEach-Object { Get-Project $_ })
     if ($PSCmdlet.ShouldProcess($path, 'Add project references')) {
-        Invoke-FragmentCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments (@('reference', 'add') + $references + @('--project', $path)) |
+        Invoke-NativeCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments (@('reference', 'add') + $references + @('--project', $path)) |
             ForEach-Object { Write-Verbose $_ }
         $path
     }
