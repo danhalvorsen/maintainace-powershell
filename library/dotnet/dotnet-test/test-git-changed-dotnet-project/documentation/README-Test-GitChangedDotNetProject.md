@@ -8,3 +8,9 @@ The canonical path is now:
 `.\library\dotnet\dotnet-test\runChangedProjects\Test-GitChangedDotNetProject.ps1`
 
 This script forwards all arguments to that canonical entry point.
+
+## Samples
+
+```powershell
+.\library\dotnet\dotnet-test\test-git-changed-dotnet-project\Test-GitChangedDotNetProject.ps1 -RepositoryPath C:\src\app -WhatIf
+```
