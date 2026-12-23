@@ -5,6 +5,27 @@ BeforeAll {
 }
 
 Describe 'Importable filesystem actions' {
+    It 'round-trips marked and unmarked text without altering bytes or overwriting by default' {
+        foreach ($encoding in [Text.UTF8Encoding]::new($false), [Text.UTF8Encoding]::new($true), [Text.Encoding]::Unicode) {
+            $path = Join-Path $TestDrive ("[$([guid]::NewGuid())].txt")
+            [IO.File]::WriteAllText($path, "abc`r`n", $encoding)
+            $expected = [Convert]::ToHexString([IO.File]::ReadAllBytes($path))
+            $file = Read-TextFile $path -StrictUtf8
+            { Write-TextFile $path 'conflict' } | Should -Throw
+            Write-TextFile $path 'preview' -Mode ReplaceExisting -WhatIf
+            [Convert]::ToHexString([IO.File]::ReadAllBytes($path)) | Should -Be $expected
+            Write-TextFile $path $file.Text -Encoding $file.Encoding -Mode ReplaceExisting
+            [Convert]::ToHexString([IO.File]::ReadAllBytes($path)) | Should -Be $expected
+        }
+    }
+
+    It 'imports a literal PSD1 and rejects malformed data' {
+        $catalog = New-File (Join-Path $TestDrive '[catalog].psd1') -Content "@{ Example = 'value' }"
+        (Read-PowerShellDataFile $catalog).Example | Should -Be 'value'
+        Write-TextFile $catalog '@{' -Mode ReplaceExisting
+        { Read-PowerShellDataFile $catalog } | Should -Throw
+    }
+
     It 'composes creation, copying, lookup and removal on literal paths' {
         $source = Join-Path $TestDrive '[source].txt'
         $null = $source | New-File -Content 'first'

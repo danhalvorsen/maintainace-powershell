@@ -11,32 +11,30 @@ param(
 begin {
     $ErrorActionPreference = 'Stop'
 
-    $getFile = Join-Path $PSScriptRoot '../../folders/actions/Get-File.ps1'
+    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
     $getSolutionProject = Join-Path $PSScriptRoot '../Solution/Get-DotNetSolutionProject.ps1'
 
-    $extensions = @('.csproj', '.fsproj', '.vbproj')
 }
 
 process {
-    $item = Get-Item -LiteralPath $Path
+    $full = Get-Path $Path -Existing
 
-    if ($item.PSIsContainer) {
-        & $getFile -Path $item.FullName -Recurse -Pattern '*proj' |
+    if (Test-FileSystemPath $full -Kind Folder) {
+        Get-File -Path $full -Recurse -Pattern '*proj' |
             Where-Object {
-                $relative = [IO.Path]::GetRelativePath($item.FullName, $_)
+                $relative = Get-PathDifference $full $_
 
                 $excluded = ($relative -split '[\\/]') |
                     Where-Object { $_ -in $ExcludeDirectories }
 
-                [IO.Path]::GetExtension($_) -in $extensions -and
-                    -not $excluded
+                -not $excluded -and (Test-DotNetProjectFileName $_)
             }
     }
-    elseif ($item.Extension -in @('.sln', '.slnx')) {
-        & $getSolutionProject -Solution $item.FullName
+    elseif ((Get-PathPart $full -Part Extension) -in @('.sln', '.slnx')) {
+        & $getSolutionProject -Solution $full
     }
-    elseif ($item.Extension -in $extensions) {
-        $item.FullName
+    elseif (Test-DotNetProjectFileName $full) {
+        $full
     }
     else {
         throw "Unsupported path: $Path"

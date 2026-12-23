@@ -7,6 +7,8 @@ Defines the exported Get-Project function. Accepts an existing .csproj, .fsproj,
 ## Samples
 
 `-AllowExplicitProj` also accepts an explicitly named `.proj` file. Directory discovery remains limited to C#, F# and VB project files.
+For paths not known to exist, use [Test-DotNetProjectFileName](README-Test-DotNetProjectFileName.md) instead.
+Directory lookup uses `Get-File -IncludeFileLinks` so a linked project entry still counts.
 
 Run samples from the library root. Replace example paths with your own.
 

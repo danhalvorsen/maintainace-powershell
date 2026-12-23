@@ -6,4 +6,6 @@ Applies a complete trusted relocation plan under one approval. Rejects changed o
 
 ## Samples
 
+Preflight checks the exact text, encoding and byte-order mark of every original before the filesystem writer stages any replacements.
+
 `if ($plan.Count) { Set-DotNetRelocationPlan -Plan $plan -WhatIf }`

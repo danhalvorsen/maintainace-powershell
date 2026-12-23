@@ -12,7 +12,7 @@ function Get-GitDirectoryProject {
     if ($location.RelativePath -ne '.') { $null = Get-RelativePath $Root $dir -RejectLinks }
     $manifests = @(
         if ($Type -ne 'Node') {
-            Get-File -Path $dir -Pattern '*proj' | Where-Object { (Get-PathPart $_ -Part Extension) -in '.csproj','.fsproj','.vbproj','.proj' }
+            Get-File -Path $dir -Pattern '*proj' | Where-Object { Test-DotNetProjectFileName $_ -IncludeGeneric }
         }
         $pkg = Join-Path $dir 'package.json'
         if ($Type -ne 'DotNet' -and (Test-FileSystemPath $pkg -Kind File)) { $pkg }

@@ -1,9 +1,9 @@
 function Read-Json {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
-    $full = Get-Path $Path -Existing
-    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { throw "Not a file: $full" }
-    $text = [IO.File]::ReadAllText($full)
+    $file = Read-TextFile $Path
+    $full = $file.Path
+    $text = $file.Text
     # JsonDocument rejects comments and trailing commas; PowerShell preserves string dates.
     $document = [System.Text.Json.JsonDocument]::Parse($text, [System.Text.Json.JsonDocumentOptions]::new())
     try {

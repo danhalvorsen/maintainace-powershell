@@ -32,7 +32,7 @@ $profiles = @(
             $value = $profile[$key]
             if ($key -eq 'entry' -and $profile.kind -eq 'Workspace' -and $null -eq $value) { continue }
             if ($value -isnot [string] -or [string]::IsNullOrWhiteSpace($value) -or
-                [IO.Path]::IsPathRooted($value) -or ($value -split '[\\/]') -contains '..') {
+                (Test-RootedPath $value) -or ($value -split '[\\/]') -contains '..') {
                 throw "Invalid template path '$key': $($file.FullName)"
             }
             $path = Join-Path $root $value

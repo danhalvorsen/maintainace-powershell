@@ -6,6 +6,8 @@ Creates an isolated Git working tree using the library fragments. Real, package-
 
 ## Samples
 
+Dependency-mode cases stage a single manifest and exercise direct, transitive and unrelated tests with real MSBuild references and test targets.
+
 The suite also checks the outer module's dependency and export surface, and exercises both module and checkout invocations.
 
 Run `.\Test-Library.ps1 -IncludeDotNet` with the pinned Pester module installed.

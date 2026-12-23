@@ -4,14 +4,15 @@ function Set-DotNetRelocationPlan {
 
     if (-not $PSCmdlet.ShouldProcess(($Plan.Path -join ', '), ($Plan.Changes -join [Environment]::NewLine))) { return }
     foreach ($item in $Plan) {
-        if ([IO.File]::ReadAllText($item.Path) -cne $item.Original) { throw "File changed since planning: $($item.Path)" }
+        $file = Read-TextFile $item.Path
+        if (-not [string]::Equals($file.Text, $item.Original, [StringComparison]::Ordinal) -or
+            $file.Encoding.CodePage -ne $item.Encoding.CodePage -or
+            [Convert]::ToHexString($file.Encoding.GetPreamble()) -cne [Convert]::ToHexString($item.Encoding.GetPreamble())) {
+            throw "File changed since planning: $($item.Path)"
+        }
     }
     foreach ($item in $Plan) {
-        $stage = Join-Path ([IO.Path]::GetDirectoryName($item.Path)) ([guid]::NewGuid().ToString() + '.tmp')
-        try {
-            [IO.File]::WriteAllText($stage,$item.Updated,$item.Encoding)
-            [IO.File]::Replace($stage,$item.Path,[NullString]::Value)
-        } finally { [IO.File]::Delete($stage) }
+        Write-TextFile -Path $item.Path -Text $item.Updated -Encoding $item.Encoding -Mode ReplaceExisting -Confirm:$false
         $item.Path
     }
 }

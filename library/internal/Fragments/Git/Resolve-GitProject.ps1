@@ -16,7 +16,7 @@ function Resolve-GitProject {
         $root = $roots[$RepositoryPath]
         foreach ($item in $Path) {
             $candidate = Resolve-ContainedPath -Root $root -Path $item
-            if ($candidate.RelativePath.Split([IO.Path]::DirectorySeparatorChar) -contains 'node_modules') { continue }
+            if ($candidate.RelativePath.Split((Get-PathSeparator)) -contains 'node_modules') { continue }
             $dir = if (Test-FileSystemPath $candidate.FullPath -Kind Folder) { $candidate.FullPath } else { Get-PathPart $candidate.FullPath -Part Parent }
             while ($dir) {
                 $projects = @(Get-GitDirectoryProject -Root $root -Directory $dir -Type $Type)

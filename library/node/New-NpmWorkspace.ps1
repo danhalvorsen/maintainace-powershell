@@ -19,7 +19,7 @@ begin {
 
 process {
     $folder = Get-Path $Path
-    $workspaceName = if ($Name) { $Name } else { [IO.Path]::GetFileName([IO.Path]::TrimEndingDirectorySeparator($folder)) }
+    $workspaceName = if ($Name) { $Name } else { Get-PathPart $folder -Part FileName }
     Assert-NpmPackageName $workspaceName
     Assert-NpmPackageName $ApplicationName
     if ($workspaceName -ceq $ApplicationName) { throw 'Workspace and application names must be distinct.' }

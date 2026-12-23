@@ -42,15 +42,17 @@ foreach ($file in $files) {
         throw "Function name must match filename: $($file.FullName)"
     }
     if (-not $names.Add($name)) { throw "Duplicate fragment function: $name" }
-
-    $relativePath = [IO.Path]::GetRelativePath($fragmentRoot, $file.FullName)
-    if (($relativePath -split '[\\/]') -notcontains 'Private') {
-        $publicNames.Add($name)
-    }
 }
 
 foreach ($file in $files) {
     . $file.FullName
+}
+
+foreach ($file in $files) {
+    $relativePath = Get-PathDifference $fragmentRoot $file.FullName
+    if (($relativePath -split '[\\/]') -notcontains 'Private') {
+        $publicNames.Add($file.BaseName)
+    }
 }
 
 Export-ModuleMember -Function ($publicNames.ToArray())

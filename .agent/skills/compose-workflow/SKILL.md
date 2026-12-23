@@ -17,6 +17,10 @@ description: Assemble existing PowerShell fragments into a narrowly scoped workf
    calls. Prefer pipeline composition where contracts match. Invoke existing
    module functions or script paths; avoid copying their bodies. Resolve the
    library relative to the script root or an explicitly supplied library root.
+   For queries, apply [Pipes and Filters](../../policies/fragment-contracts.md#pipes-and-filters):
+   show that fetched records can be filtered without querying the source again.
+   When several lookups share an inventory, keep it scoped to this invocation.
+   Pass it to the lookups explicitly; do not make a selector scan on demand.
 4. Use `Composer.ps1` for runtime orchestration and `-Logging` where needed.
    Forward diagnostics deliberately and preserve error semantics. Ensure dry
    runs do not execute dependent steps requiring resources not yet created.

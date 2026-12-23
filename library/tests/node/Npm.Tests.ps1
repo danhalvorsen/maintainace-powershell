@@ -77,9 +77,29 @@ Describe 'Versioned npm template profiles' {
         { & (Join-Path $node 'Templates/Get-NpmTemplateProfile.ps1') -TemplateRoot $templates } | Should -Throw
     }
 
-    It 'retains exactly the established npm module function exports' {
+    It 'exports the established helpers and the shared npm command and dependency operations' {
         $module = Import-Module (Join-Path $node 'Internal/Npm.psd1') -DisableNameChecking -PassThru -Scope Local -ErrorAction Stop
-        ($module.ExportedFunctions.Keys | Sort-Object) -join ',' | Should -BeExactly 'Assert-NpmPackageName,Assert-NpmWorkspaceName,Get-NpmManifestPath'
+        ($module.ExportedFunctions.Keys | Sort-Object) -join ',' | Should -BeExactly 'Assert-NpmPackageName,Assert-NpmWorkspaceName,Get-NpmDependencyKey,Get-NpmManifestPath,Invoke-NpmCommand'
+    }
+}
+
+Describe 'Npm command execution' {
+    BeforeEach {
+        Import-Module (Join-Path $node 'Internal/Npm.psd1') -DisableNameChecking
+        $manifest = Join-Path $TestDrive 'package.json'
+        [IO.File]::WriteAllText($manifest, '{}')
+        Mock Invoke-NativeCommand -ModuleName Npm { 'npm progress' }
+    }
+
+    It 'previews without a launch and returns only the manifest on success' {
+        $runner = Join-Path $node 'Invoke-NpmScript.ps1'
+        @($manifest | & $runner -Name build -WhatIf).Count | Should -Be 0
+        Should -Invoke Invoke-NativeCommand -ModuleName Npm -Times 0 -Exactly
+        @($manifest | & $runner -Name build) | Should -Be @($manifest)
+        Should -Invoke Invoke-NativeCommand -ModuleName Npm -Times 1 -Exactly -ParameterFilter {
+            $Command -eq 'npm' -and $Arguments.Count -eq 4 -and $Arguments[0] -eq '--prefix' -and
+            $Arguments[2] -eq 'run' -and $Arguments[3] -eq 'build'
+        }
     }
 }
 

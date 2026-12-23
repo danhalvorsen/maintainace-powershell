@@ -14,7 +14,7 @@ begin {
     $folders = foreach ($folder in $ModifiedFolder) {
         $full = Get-Path $folder -Existing
         if (-not [IO.Directory]::Exists($full)) { throw "Not a directory: $full" }
-        $full.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+        Get-DirectoryPrefix $full
     }
 }
 
@@ -38,7 +38,7 @@ process {
         $nearest = 0
         $owners = @()
         foreach ($member in $members) {
-            $parent = [IO.Path]::GetDirectoryName($member).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+            $parent = Get-DirectoryPrefix (Get-PathPart $member -Part Parent)
             if ($parent.StartsWith($folder, $comparison)) { [void]$selected.Add($member) }
             if ($folder.StartsWith($parent, $comparison) -and $parent.Length -ge $nearest) {
                 if ($parent.Length -gt $nearest) { $owners = @(); $nearest = $parent.Length }
@@ -51,9 +51,9 @@ process {
     if (-not $selected.Count) { $path }
     elseif ($PSCmdlet.ShouldProcess($path, "Remove and re-add projects: $($selected -join ', ')")) {
         # A sibling working copy preserves relative project paths and isolates failed CLI changes.
-        $directory = [IO.Path]::GetDirectoryName($path)
-        $stage = Join-Path $directory ("{0}{1}" -f [guid]::NewGuid(), [IO.Path]::GetExtension($path))
-        $layout = [IO.Path]::ChangeExtension($stage, '.slnx')
+        $directory = Get-PathPart $path -Part Parent
+        $stage = New-StagingPath $directory -Extension (Get-PathPart $path -Part Extension)
+        $layout = Set-PathExtension $stage '.slnx'
         [IO.File]::Copy($path, $stage)
         try {
             $baseline = (Get-FileHash -LiteralPath $stage).Hash
@@ -64,8 +64,8 @@ process {
             $xml.Load($layout)
             $placements = [Collections.Generic.Dictionary[string,string]]::new($comparer)
             foreach ($node in $xml.SelectNodes('/Solution/Project | /Solution/Folder/Project')) {
-                $relative = $node.GetAttribute('Path').Replace('\', [IO.Path]::DirectorySeparatorChar)
-                $placements.Add([IO.Path]::GetFullPath($relative, $directory), $node.ParentNode.GetAttribute('Name'))
+                $target = Resolve-PathFromBase $directory $node.GetAttribute('Path') -PortableSeparators
+                $placements.Add($target, $node.ParentNode.GetAttribute('Name'))
             }
             foreach ($project in $selected) {
                 if (-not $placements.ContainsKey($project)) { throw "Cannot determine solution folder for $project" }

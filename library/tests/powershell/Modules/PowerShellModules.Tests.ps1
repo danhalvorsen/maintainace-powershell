@@ -2,6 +2,7 @@
 BeforeAll {
     $originalModulePath = $env:PSModulePath
     $libraryRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).ProviderPath
+    Import-Module (Join-Path $libraryRoot 'internal/Fragment.psm1')
     $modules = Join-Path $libraryRoot 'powershell/Modules'
     $fixtureRoot = Join-Path $TestDrive 'module path'
     $moduleName = 'MaintenanceFixture.' + [guid]::NewGuid().ToString('N')
@@ -10,7 +11,7 @@ BeforeAll {
     $moduleFile = Join-Path $fixtureDirectory "$moduleName.psm1"
     [IO.File]::WriteAllText($moduleFile, 'Export-ModuleMember -Function @()')
     New-ModuleManifest -Path (Join-Path $fixtureDirectory "$moduleName.psd1") -RootModule "$moduleName.psm1" -ModuleVersion '1.2.0'
-    $env:PSModulePath = "$fixtureRoot$([IO.Path]::PathSeparator)$originalModulePath"
+    $env:PSModulePath = "$fixtureRoot$(Get-PathSeparator -PathList)$originalModulePath"
 }
 AfterAll {
     $env:PSModulePath = $originalModulePath

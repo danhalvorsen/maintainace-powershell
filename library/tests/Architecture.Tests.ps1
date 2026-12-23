@@ -1,6 +1,7 @@
 #requires -Version 7.5
 BeforeAll {
     $libraryRoot = Split-Path -Parent $PSScriptRoot
+    Import-Module (Join-Path $libraryRoot 'internal/Fragment.psm1')
     $repositoryRoot = Split-Path -Parent $libraryRoot
     $sourceDirectories = @(
         $libraryRoot
@@ -19,10 +20,55 @@ BeforeAll {
 }
 
 Describe 'Workspace architecture' {
+    It 'keeps native path operations inside filesystem path fragments' {
+        $paths = Join-Path $libraryRoot 'internal/Fragments/FileSystem/Paths'
+        $violations = foreach ($script in Get-ChildItem -LiteralPath $libraryRoot -Recurse -File -Include '*.ps1','*.psm1','*.psd1') {
+            if ((Get-PathDifference $paths $script.FullName) -notmatch '^\.\.[\\/]') { continue }
+            $tokens = $null
+            $errors = $null
+            $ast = [Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$tokens, [ref]$errors)
+            foreach ($usage in $ast.FindAll({
+                param($n)
+                $n -is [Management.Automation.Language.TypeExpressionAst] -and $n.TypeName.FullName -match '^(System\.)?IO\.Path$'
+            }, $true)) {
+                "$($script.FullName):$($usage.Extent.StartLineNumber)"
+            }
+        }
+        $violations | Should -BeNullOrEmpty
+    }
+
+    It 'keeps direct filesystem operations inside filesystem fragments' {
+        $roots = @(Get-ChildItem -LiteralPath $libraryRoot -Directory -Recurse -Filter Fragments |
+            Where-Object { ((Get-PathDifference $libraryRoot $_.FullName) -split '[\\/]')[0] -ne 'tests' })
+        $allowed = Join-Path $libraryRoot 'internal/Fragments/FileSystem'
+        $violations = foreach ($script in Get-ChildItem -LiteralPath $roots.FullName -Recurse -File -Include '*.ps1','*.psm1') {
+            if (-not (Get-PathDifference $allowed $script.FullName).StartsWith('..')) { continue }
+            $tokens = $null
+            $errors = $null
+            $ast = [Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$tokens, [ref]$errors)
+            foreach ($node in $ast.FindAll({
+                param($n)
+                if ($n -is [Management.Automation.Language.CommandAst]) {
+                    return ($n.GetCommandName() -split '\\')[-1] -in @(
+                        'Get-ChildItem','Get-Item','Test-Path','Resolve-Path','New-Item','Remove-Item',
+                        'Move-Item','Rename-Item','Copy-Item','Get-Content','Set-Content','Add-Content',
+                        'Clear-Content','Out-File','Import-PowerShellDataFile')
+                }
+                if ($n -is [Management.Automation.Language.TypeExpressionAst]) {
+                    return $n.TypeName.FullName -match '^(System\.)?IO\.(File|Directory|FileInfo|DirectoryInfo|FileStream|StreamReader|StreamWriter)$'
+                }
+                return $n -is [Management.Automation.Language.FileRedirectionAst]
+            }, $true)) {
+                "$($script.FullName):$($node.Extent.StartLineNumber): $($node.Extent.Text)"
+            }
+        }
+        $violations | Should -BeNullOrEmpty
+    }
+
     It 'keeps test scripts under directories matching their source owners' {
         $testRoot = Join-Path $libraryRoot 'tests'
         $misplaced = foreach ($suite in Get-ChildItem -LiteralPath $testRoot -Recurse -File -Filter '*.ps1') {
-            $relative = [IO.Path]::GetRelativePath($testRoot, $suite.DirectoryName)
+            $relative = Get-PathDifference $testRoot $suite.DirectoryName
             if ($relative -eq '.') {
                 if ($suite.Name -ne 'Architecture.Tests.ps1') { $suite.FullName }
             } elseif (-not [IO.Directory]::Exists((Join-Path $libraryRoot $relative))) {
@@ -43,7 +89,7 @@ Describe 'Workspace architecture' {
     It 'documents every script and module in its designated guide directory' {
         $violations = @(
             foreach ($script in $scripts) {
-                $parts = [IO.Path]::GetRelativePath($repositoryRoot, $script.FullName) -split '[\\/]'
+                $parts = (Get-PathDifference $repositoryRoot $script.FullName) -split '[\\/]'
                 $directory = $script.DirectoryName
                 if ($parts[0] -eq 'library') {
                     if (Test-Path -LiteralPath (Join-Path $directory "README-$($script.BaseName).md")) {
@@ -147,7 +193,7 @@ Describe 'Workspace architecture' {
         $expected = @(
             Get-ChildItem -LiteralPath $fragmentRoot -Recurse -File -Filter '*.ps1' |
                 Where-Object {
-                    ([IO.Path]::GetRelativePath($fragmentRoot, $_.FullName) -split '[\\/]') -notcontains 'Private'
+                    ((Get-PathDifference $fragmentRoot $_.FullName) -split '[\\/]') -notcontains 'Private'
                 } |
                 Select-Object -ExpandProperty BaseName |
                 Sort-Object -CaseSensitive

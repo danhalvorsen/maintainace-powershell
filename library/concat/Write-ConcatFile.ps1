@@ -30,9 +30,9 @@ if ([IO.File]::Exists($output)) {
     finally { $existing.Dispose() }
 }
 if ($PSCmdlet.ShouldProcess($output, 'Write repository concatenation')) {
-    $parent = [IO.Path]::GetDirectoryName($output)
+    $parent = Get-PathPart $output -Part Parent
     $null = [IO.Directory]::CreateDirectory($parent)
-    $temporary = Join-Path $parent ([IO.Path]::GetRandomFileName())
+    $temporary = New-StagingPath $parent
     $created = $false
     try {
         $stream = [IO.File]::Open($temporary, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)

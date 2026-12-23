@@ -10,18 +10,10 @@ param(
 
 begin {
     $ErrorActionPreference = 'Stop'
-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+    Import-Module (Join-Path $PSScriptRoot '../MaintenancePowerShell.DotNet.psd1' -Scope Local) -Verbose:$false -ErrorAction Stop
 }
 
 process {
-    $path = Get-Solution $Solution
-    $projects = @($Project | ForEach-Object { Get-Project $_ })
-    $arguments = @('sln', $path, 'add') + $projects
-    if ($SolutionFolder) { $arguments += @('--solution-folder', $SolutionFolder) }
-    if ($InRoot) { $arguments += '--in-root' }
-    if ($NoReferences) { $arguments += @('--include-references', 'false') }
-    if ($PSCmdlet.ShouldProcess($path, 'Add solution projects')) {
-        Invoke-NativeCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments $arguments | ForEach-Object { Write-Verbose $_ }
-        $path
-    }
+    MaintenancePowerShell.DotNet\Add-DotNetSolutionProject @PSBoundParameters -Verbose:($VerbosePreference -eq 'Continue') `
+        -WhatIf:$WhatIfPreference -Confirm:($ConfirmPreference -ne 'None' -and $ConfirmPreference -le [System.Management.Automation.ConfirmImpact]::Medium)
 }

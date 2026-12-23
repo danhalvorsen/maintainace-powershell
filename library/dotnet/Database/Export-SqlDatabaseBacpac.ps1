@@ -20,7 +20,7 @@ process {
             "/TargetFile:$path", '/OverwriteFiles:False')
         foreach ($table in $TableData) { $arguments += "/p:TableData=$table" }
         Invoke-NativeCommand -Command sqlpackage -Arguments $arguments | ForEach-Object { Write-Verbose $_ }
-        if (-not [IO.File]::Exists($path)) { throw "SqlPackage completed without creating the BACPAC: $path" }
+        if (-not (Test-FileSystemPath $path -Kind File)) { throw "SqlPackage completed without creating the BACPAC: $path" }
         $path
     }
 }

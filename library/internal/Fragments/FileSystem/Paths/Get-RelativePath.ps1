@@ -11,7 +11,7 @@ function Get-RelativePath {
     if ($relative -eq '.') {
         throw "Path is not contained in root '$directory': $file"
     }
-    $normalized = $relative.Replace([IO.Path]::DirectorySeparatorChar, '/')
+    $normalized = $relative.Replace((Get-PathSeparator), '/')
     if ($RejectLinks) {
         $current = $directory
         foreach ($segment in @('') + ($normalized -split '/')) {

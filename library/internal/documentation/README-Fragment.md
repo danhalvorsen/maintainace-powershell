@@ -8,6 +8,11 @@ Composition root for shared capability functions after the fragment migration. R
 
 The [filesystem actions](../Fragments/FileSystem/Actions) can also be called directly:
 
+Use [Read-TextFile](../Fragments/FileSystem/Actions/documentation/README-Read-TextFile.md)
+and [Write-TextFile](../Fragments/FileSystem/Actions/documentation/README-Write-TextFile.md)
+for encoding-aware edits, and [Read-PowerShellDataFile](../Fragments/FileSystem/Actions/documentation/README-Read-PowerShellDataFile.md)
+for PSD1 catalogs.
+
 ```powershell
 Import-Module .\internal\Fragment.psm1
 'C:\src\demo' | New-Folder | Get-File -Pattern '*.ps1' -Recurse
@@ -17,6 +22,11 @@ Use `Add-FolderFile` to copy a set of files into a directory without overwriting
 
 For .NET folder moves, [plan project relocations](../Fragments/DotNet/Projects/documentation/README-Get-DotNetRelocationPlan.md)
 before [applying the path changes](../Fragments/DotNet/Projects/documentation/README-Set-DotNetRelocationPlan.md).
+For path inventories, [list supported extensions](../Fragments/DotNet/Projects/documentation/README-Get-DotNetProjectExtension.md)
+or [test a project filename](../Fragments/DotNet/Projects/documentation/README-Test-DotNetProjectFileName.md) without accessing the path.
+For query pipelines, filter [working-tree changes](../Fragments/Git/documentation/README-Get-GitChange.md)
+or [evaluated package references](../Fragments/DotNet/Projects/documentation/README-Get-EvaluatedPackageReference.md)
+with `Where-Object` after fetching.
 
 For Azure workflows, use [Assert-AzContext](../Fragments/Azure/documentation/README-Assert-AzContext.md)
 to check an explicit target before passing the context to another command.

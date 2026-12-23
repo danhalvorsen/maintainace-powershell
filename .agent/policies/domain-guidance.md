@@ -2,6 +2,22 @@
 
 ## Filesystem and JSON
 
+### Filesystem I/O boundary
+
+Within `library/internal/Fragments/`, only `FileSystem/` owns direct file and
+directory access: existence and metadata checks, enumeration, opening streams,
+reading, writing, copying, moving and deletion. This includes private helpers.
+For example, a .NET project reader must not construct `[IO.StreamReader]`
+from a path or substitute `Get-Content` for it. It calls a filesystem fragment
+to read the text, then interprets the returned data. Pure in-memory parsing
+and path-string manipulation do not themselves access the filesystem.
+
+Check existing filesystem fragments first. If none fits, add a focused one
+there rather than hiding I/O in a domain wrapper. Preserve the caller's actual
+contract: for an encoding-preserving edit, test that the reader reports the
+detected encoding and the writer preserves the original byte-order mark or its
+absence. A text-only result is not an interchangeable substitute.
+
 Keep path discovery, lookup, existence, creation, copying, insertion, deletion
 and traversal separate. Reuse `Get-Folder.ps1` for directory discovery where
 appropriate. Do not follow directory links implicitly. Recursive deletion and

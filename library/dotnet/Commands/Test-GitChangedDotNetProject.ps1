@@ -18,13 +18,7 @@ function Test-GitChangedDotNetProject {
     try {
         $changes = @(Get-GitChange @query)
         $files = if ($DependentTests) {
-            $owners = @(foreach ($change in $changes) {
-                if ((Get-PathPart $change.Path -Part Extension) -in '.csproj','.fsproj','.vbproj','.proj') {
-                    Join-Path $root $change.Path
-                } else {
-                    $change | Resolve-GitProject -Type DotNet | ForEach-Object { Join-Path $root $_.ProjectFile }
-                }
-            })
+            $owners = @(Get-GitChangedDotNetProjectPath -RepositoryPath $root -Changes $changes)
             if ($owners.Count) {
                 Find-DependentDotNetTestProject -ChangedProject $owners -CandidateProject @(Get-GitDotNetProjectFile $root)
             }

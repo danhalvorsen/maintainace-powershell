@@ -7,15 +7,10 @@ param(
 
 begin {
     $ErrorActionPreference = 'Stop'
-    Import-Module (Join-Path $PSScriptRoot '../../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+    Import-Module (Join-Path $PSScriptRoot '../../MaintenancePowerShell.DotNet.psd1' -Scope Local) -Verbose:$false -ErrorAction Stop
 }
 
 process {
-    $path = Get-Project $Project
-    $references = @($Reference | ForEach-Object { Get-Path $_ })
-    if ($PSCmdlet.ShouldProcess($path, 'Remove project references')) {
-        Invoke-NativeCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments (@('reference', 'remove') + $references + @('--project', $path)) |
-            ForEach-Object { Write-Verbose $_ }
-        $path
-    }
+    MaintenancePowerShell.DotNet\Remove-DotNetProjectReference @PSBoundParameters -Verbose:($VerbosePreference -eq 'Continue') `
+        -WhatIf:$WhatIfPreference -Confirm:($ConfirmPreference -ne 'None' -and $ConfirmPreference -le [System.Management.Automation.ConfirmImpact]::Medium)
 }

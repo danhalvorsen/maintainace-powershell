@@ -13,7 +13,7 @@ begin {
 
 process {
     $path = Get-Path $SourcePath -Existing
-    if ([IO.Path]::GetExtension($path) -ne '.bacpac' -or -not [IO.File]::Exists($path)) {
+    if ((Get-PathPart $path -Part Extension) -ne '.bacpac' -or -not (Test-FileSystemPath $path -Kind File)) {
         throw "Expected an existing .bacpac file: $path"
     }
     if ($PSCmdlet.ShouldProcess("$ServerName / $DatabaseName", "Import schema and data from $path")) {

@@ -1,6 +1,7 @@
 #requires -Version 7.5
 BeforeAll {
     $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).ProviderPath
+    Import-Module (Join-Path $root 'internal/Fragment.psm1')
     $solutionScripts = Join-Path $root 'dotnet/Solution'
     $projectScripts = Join-Path $root 'dotnet/Projects'
 }
@@ -66,7 +67,7 @@ Describe 'Solution and project composition' -Tag 'DotNetIntegration' {
             dotnet sln $solution migrate | Out-Null
             $LASTEXITCODE | Should -Be 0
         }
-        $xml = [xml](Get-Content -Raw -LiteralPath ([IO.Path]::ChangeExtension($solution, '.slnx')))
+        $xml = [xml](Get-Content -Raw -LiteralPath (Set-PathExtension $solution '.slnx'))
         $xml.SelectSingleNode('/Solution/Folder[@Name="/Services/Nested/"]/Project').Path | Should -Be 'Api/Api.csproj'
         $xml.Solution.Project.Path | Should -Be 'ApiExtra/ApiExtra.csproj'
     }

@@ -13,5 +13,8 @@ Both query modes use [Invoke-GitCommand](README-Invoke-GitCommand.md) and the [p
 ```powershell
 Import-Module .\library\internal\Fragment.psm1
 Get-GitChange -StagedOnly
+$changes = @(Get-GitChange)
+$changes | Where-Object IsStaged
+$changes | Where-Object IsUnstaged
 Get-GitChange -RepositoryPath 'C:\src\app' -BaseBranch main | Resolve-GitProject -Type Node
 ```

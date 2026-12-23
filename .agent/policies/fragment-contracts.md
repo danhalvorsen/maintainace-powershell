@@ -29,6 +29,49 @@ For directory/API relationships use semantic identifiers (`TenantId`, `UserId`,
 Do not introduce a universal result envelope merely for logging. Distinguish
 missing resources, conflicts, no-op and actual failures.
 
+## Before changing a fragment
+
+- Describe the job in one sentence: given which input, return which output
+  (including zero or multiple matches), with what errors and side effects?
+  Name the existing operation that fits, or the specific behavior it lacks.
+  Use the script's guide and tests for this; no separate design document is needed.
+- Choose the owner by responsibility, not line count. Reading a file inventory,
+  indexing paths, and resolving a unique match are distinct jobs. A workflow
+  coordinating those jobs owns when to fetch and how long to reuse the index.
+  A lookup advertised as operating on supplied records must not secretly fetch
+  them or populate a caller-owned hashtable on a cache miss. If lazy acquisition
+  is needed, make that behavior explicit at the composition boundary.
+- Before substituting a helper, compare the contracts that matter to the
+  caller: literal paths, hidden entries, link traversal, exclusions, ordering,
+  duplicates, and errors. If they differ, preserve the old behavior or obtain
+  approval for the change; documenting a difference alone is not compatibility.
+
+## Pipes and Filters
+
+Separate **what records exist** from **which records a caller wants**. A fetch
+stage takes an explicit source and emits one structured object per record.
+A filter accepts those objects and emits the matching originals, in input order.
+It does not refetch, mutate, format, or turn a read error into an empty result.
+Projection (changing the object shape) is a different stage.
+
+For example, after importing the fragment module, use an existing MSBuild evaluation:
+
+```powershell
+Get-EvaluatedPackageReference -Evaluation $evaluation |
+    Where-Object { $_.Name -like 'Microsoft.Extensions.*' }
+```
+
+Use `Where-Object` for one-off selection. Extract a named `Select-<DomainRecord>`
+fragment only for a meaningful, reusable domain rule. Give it a
+`ValueFromPipeline` parameter and a `process` block; test it with in-memory
+records, including empty input and no matches. A feature may compose fetch,
+filter, and action, but the filter must also work without invoking the feature.
+
+This does not require fetching an entire database, tenant, or repository.
+Keep source scope, access restrictions, and efficient provider-side predicates
+at the source. Preserve existing query parameters; do not make a local filter
+an excuse to broaden what a command reads.
+
 ## Composer and diagnostic streams
 
 `Composer.ps1` is the existing composition entry point. Its `-Logging` switch

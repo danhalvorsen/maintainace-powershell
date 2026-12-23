@@ -32,10 +32,15 @@ foreach ($file in $files) {
 
 $dependency = Import-PowerShellDataFile -LiteralPath (Join-Path $testRoot 'dependencies.psd1')
 $testModule = Join-Path $libraryRoot 'powershell/Modules/Test-PowerShellModule.ps1'
-if (-not (& $testModule -Name $dependency.Name -RequiredVersion $dependency.Version)) {
+$cache = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) $dependency.LocalModuleCache
+$manifest = Join-Path $cache $dependency.Name $dependency.Version "$($dependency.Name).psd1"
+$moduleName = $dependency.Name
+if (Test-Path -LiteralPath $manifest -PathType Leaf) {
+    $moduleName = $manifest
+} elseif (-not (& $testModule -Name $dependency.Name -RequiredVersion $dependency.Version)) {
     throw "Required module $($dependency.Name) $($dependency.Version) is missing. Run pnpm run setup."
 }
-Import-Module -Name $dependency.Name -RequiredVersion $dependency.Version -Verbose:$false -ErrorAction Stop
+Import-Module -Name $moduleName -RequiredVersion $dependency.Version -Verbose:$false -ErrorAction Stop
 $configuration = New-PesterConfiguration
 $configuration.Run.Path = $testRoot
 $configuration.Run.PassThru = $true

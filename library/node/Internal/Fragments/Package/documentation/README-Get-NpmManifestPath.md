@@ -3,6 +3,7 @@
 ## Description
 
 Resolves an existing package directory or package.json file to an absolute manifest path; throws otherwise.
+File and directory checks delegate to the shared filesystem fragments.
 
 ## Samples
 

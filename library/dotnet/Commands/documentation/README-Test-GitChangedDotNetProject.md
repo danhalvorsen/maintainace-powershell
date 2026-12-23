@@ -9,4 +9,5 @@ Exported workflow composing the module's Git dependency with `Test-DotNetProject
 ```powershell
 Import-Module .\library\dotnet\MaintenancePowerShell.DotNet.psd1
 Test-GitChangedDotNetProject -RepositoryPath 'C:\src\App' -StagedOnly -WhatIf
+Test-GitChangedDotNetProject -RepositoryPath 'C:\src\App' -DependentTests -WhatIf
 ```

@@ -2,7 +2,8 @@ function Get-DotNetPathEntry {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Text)
 
-    if ([IO.Path]::GetExtension($Path) -eq '.sln') {
+    $extension = Get-PathPart $Path -Part Extension
+    if ($extension -eq '.sln') {
         $pattern = '(?m)^Project\("\{[^}]+\}"\)\s*=\s*"[^"\r\n]*",\s*"(?<path>[^"\r\n]+\.(?:cs|fs|vb)proj)"'
         foreach ($match in [regex]::Matches($Text, $pattern, 'IgnoreCase')) {
             $group = $match.Groups['path']
@@ -13,7 +14,7 @@ function Get-DotNetPathEntry {
 
     # XML line information identifies the real attribute, not a matching comment or metadata string.
     $xml = [Xml.Linq.XDocument]::Parse($Text, [Xml.Linq.LoadOptions]::SetLineInfo)
-    $solution = [IO.Path]::GetExtension($Path) -eq '.slnx'
+    $solution = $extension -eq '.slnx'
     $element = if ($solution) { 'Project' } else { 'ProjectReference' }
     $attribute = if ($solution) { 'Path' } else { 'Include' }
     $starts = @(0; foreach ($newline in [regex]::Matches($Text, '\r\n|\r|\n')) { $newline.Index + $newline.Length })

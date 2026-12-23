@@ -1,5 +1,6 @@
 #requires -Version 7.5
 BeforeAll {
+    Import-Module (Join-Path $PSScriptRoot '../../../internal/Fragment.psm1')
     $fs = Join-Path $PSScriptRoot '../../../folders/actions'
 }
 
@@ -37,7 +38,7 @@ Describe 'Filesystem fragments' {
     }
 
     It 'rejects a volume root' {
-        $volume = [IO.Path]::GetPathRoot($TestDrive)
+        $volume = Get-PathPart $TestDrive -Part Root
         { & (Join-Path $fs 'Remove-Folder.ps1') -Path $volume -Recurse -Confirm:$false } | Should -Throw
     }
 }

@@ -43,10 +43,20 @@ Keep Bicep templates in `library/templates/bicep/`, not alongside PowerShell fun
   for missing behavior; do not copy existing discovery, validation or CLI logic.
   Apply the same rule inside fragments: call another fragment when its contract
   fits. A leaf that directly implements a single operation needs no artificial dependency.
+- Only [filesystem fragments](library/internal/Fragments/FileSystem/) may perform
+  direct filesystem I/O in fragment implementations. Other fragments must call
+  them. If none meets the contract, add, document and test a filesystem fragment
+  first. See the [filesystem boundary](.agent/policies/domain-guidance.md#filesystem-io-boundary).
+- Before changing a fragment, state its [operation contract](.agent/policies/fragment-contracts.md#before-changing-a-fragment)
+  and identify a check that would fail if the change were wrong. Verify the
+  contract through the caller's entry point, not just by importing the module.
 - Apply SOLID, DRY, explicit contracts, encapsulation and composition over
   inheritance. Prefer native PowerShell and official CLIs/SDKs over new frameworks.
 - Keep each leaf operation focused; keep orchestration in compositions and
   `Composer.ps1`. A `.psm1` loader must not become a large implementation file.
+- Use [Pipes and Filters](.agent/policies/fragment-contracts.md#pipes-and-filters)
+  for queries: fetch structured records once, then select matching records
+  downstream. Prefer `Where-Object` for a simple predicate.
 - Preserve existing public paths, signatures, behavior and user-owned files.
   Ask before major architectural changes, new dependencies, or breaking changes.
 - Use explicit target parameters, PowerShell 7.5+ and .NET 10 as established

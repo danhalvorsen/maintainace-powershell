@@ -6,6 +6,8 @@ Defines the exported JSON writer. Serializes an IDictionary, writes to a same-di
 
 ## Samples
 
+`Write-TextFile` owns staging and publishing. Without `-Replace`, a conflicting target is left untouched.
+
 Run samples from the library root. Replace example paths with your own.
 
 ### Compose with the safer public script

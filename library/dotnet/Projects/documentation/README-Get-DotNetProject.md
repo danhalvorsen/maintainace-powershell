@@ -6,6 +6,8 @@ Discovers supported C#, F# and Visual Basic projects under a directory, in a .sl
 
 ## Samples
 
+Directory and explicit-file lookup use the same filename predicate; neither includes generic `.proj` files.
+
 Run samples from the library root. Replace example paths with your own.
 
 ### Find projects under a root

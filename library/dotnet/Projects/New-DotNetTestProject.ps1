@@ -13,7 +13,7 @@ begin {
 
 process {
     $folder = Get-Path $Path
-    $projectName = [IO.Path]::GetFileName([IO.Path]::TrimEndingDirectorySeparator($folder))
+    $projectName = Get-PathPart $folder -Part FileName
     $target = Join-Path $folder "$projectName.csproj"
     if ([IO.File]::Exists($target)) {
         Write-Verbose "Preserved existing test project; use maintenance fragments to change dependencies: $target"

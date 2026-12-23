@@ -4,9 +4,9 @@ function Resolve-ContainedPath {
 
     $directory = Get-Path $Root -Existing
     if (-not (Test-FileSystemPath $directory -Kind Folder)) { throw "Not a directory: $directory" }
-    $full = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($Path, $directory))
-    $relative = [IO.Path]::GetRelativePath($directory, $full)
-    if ([IO.Path]::IsPathRooted($relative) -or $relative.Split([IO.Path]::DirectorySeparatorChar)[0] -eq '..') {
+    $full = Get-NormalizedAbsolutePath (Resolve-PathFromBase $directory $Path)
+    $relative = Get-PathDifference $directory $full
+    if ((Test-RootedPath $relative) -or $relative.Split((Get-PathSeparator))[0] -eq '..') {
         throw "Path is not contained in root '$directory': $full"
     }
     [pscustomobject]@{ FullPath = $full; RelativePath = $relative }

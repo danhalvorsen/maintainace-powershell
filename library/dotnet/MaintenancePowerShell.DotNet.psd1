@@ -4,7 +4,11 @@
     GUID = '85e53e84-c637-4241-b9fc-342389865c40'
     PowerShellVersion = '7.5'
     NestedModules = @('../internal/Fragment.psm1')
-    FunctionsToExport = @('Test-DotNetProject', 'Test-GitChangedDotNetProject')
+    FunctionsToExport = @(
+        'Build-GitChangedSolutionProject', 'Get-DotNetProjectInfo', 'Test-DotNetProject', 'Test-GitChangedDotNetProject',
+        'Add-DotNetSolutionProject', 'Get-DotNetSolutionProject', 'Set-DotNetSolutionProject', 'Remove-DotNetSolutionProject',
+        'Add-DotNetProjectReference', 'Get-DotNetProjectReference', 'Set-DotNetProjectReference', 'Remove-DotNetProjectReference'
+    )
     CmdletsToExport = @()
     VariablesToExport = @()
     AliasesToExport = @()

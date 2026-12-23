@@ -6,13 +6,9 @@ param(
 
 begin {
     $ErrorActionPreference = 'Stop'
-    Import-Module (Join-Path $PSScriptRoot '../../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+    Import-Module (Join-Path $PSScriptRoot '../../MaintenancePowerShell.DotNet.psd1' -Scope Local) -Verbose:$false -ErrorAction Stop
 }
 
 process {
-    $path = Get-Project $Project
-    $directory = [IO.Path]::GetDirectoryName($path)
-    $result = Invoke-NativeCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments @('reference', 'list', '--project', $path)
-    $result | Where-Object { $_ -match '\.[^\\/]*proj$' } |
-        ForEach-Object { [IO.Path]::GetFullPath($_.Trim(), $directory) }
+    MaintenancePowerShell.DotNet\Get-DotNetProjectReference @PSBoundParameters -Verbose:($VerbosePreference -eq 'Continue')
 }

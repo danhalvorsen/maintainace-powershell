@@ -6,6 +6,8 @@ Defines the exported strict JSON object reader. Validates JSON and duplicate key
 
 ## Samples
 
+`Read-TextFile` owns decoding; JSON validation happens in memory.
+
 Run samples from the library root. Replace example paths with your own.
 
 ### Read a template object

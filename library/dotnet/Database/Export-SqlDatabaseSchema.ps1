@@ -20,8 +20,8 @@ process {
         $arguments = @('/Action:Extract', "/SourceServerName:$ServerName", "/SourceDatabaseName:$DatabaseName",
             "/TargetFile:$path", "/p:ExtractTarget=$ExtractTarget", '/p:ExtractAllTableData=False', '/OverwriteFiles:False')
         Invoke-NativeCommand -Command sqlpackage -Arguments $arguments | ForEach-Object { Write-Verbose $_ }
-        $exists = if ($extension) { [IO.File]::Exists($path) } else { [IO.Directory]::Exists($path) }
-        if (-not $exists) { throw "SqlPackage completed without creating the expected $ExtractTarget destination: $path" }
+        $kind = if ($extension) { 'File' } else { 'Folder' }
+        if (-not (Test-FileSystemPath $path -Kind $kind)) { throw "SqlPackage completed without creating the expected $ExtractTarget destination: $path" }
         $path
     }
 }

@@ -6,6 +6,8 @@ Discovers file paths under an existing directory. `-Pattern` matches the filenam
 
 ## Samples
 
+`-IncludeFileLinks` includes file reparse-point entries without requesting traversal of directory links. The default still excludes them.
+
 Run samples from the library root. Replace example paths with your own.
 
 ### Discover TypeScript files

@@ -16,9 +16,8 @@ begin {
 
 process {
     $folder = Get-Path $Path
-    $projectName = if ($Name) { $Name } else { [IO.Path]::GetFileName([IO.Path]::TrimEndingDirectorySeparator($folder)) }
-    if ([string]::IsNullOrWhiteSpace($projectName) -or $projectName.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0 -or
-        $projectName -in @('.', '..') -or $projectName -match '[\\/]') { throw "Invalid project name: $projectName" }
+    $projectName = if ($Name) { $Name } else { Get-PathPart $folder -Part FileName }
+    if (-not (Test-FileName $projectName)) { throw "Invalid project name: $projectName" }
     $extension = switch ($Language) { 'C#' { '.csproj' } 'F#' { '.fsproj' } 'VB' { '.vbproj' } }
     $target = Join-Path $folder ($projectName + $extension)
     if ([IO.File]::Exists($target)) {

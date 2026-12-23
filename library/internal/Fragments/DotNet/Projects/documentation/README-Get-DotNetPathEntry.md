@@ -6,4 +6,4 @@ Reads supplied text without modifying files. Returns the decoded project path an
 
 ## Samples
 
-`Get-DotNetPathEntry -Path $project -Text ([IO.File]::ReadAllText($project))`
+`Get-DotNetPathEntry -Path $project -Text (Read-TextFile $project).Text`

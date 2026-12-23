@@ -6,7 +6,7 @@ Lists .NET and Node project manifests in one directory under an explicit reposit
 
 ## Samples
 
-Manifest filenames, extensions and directory-name fallbacks use the shared [Get-PathPart](../../FileSystem/Paths/documentation/README-Get-PathPart.md) function.
+Use [Test-DotNetProjectFileName](../../DotNet/Projects/documentation/README-Test-DotNetProjectFileName.md) to recognize .NET manifests and [Get-PathPart](../../FileSystem/Paths/documentation/README-Get-PathPart.md) for directory-name fallbacks.
 
 ```powershell
 Import-Module .\library\internal\Fragment.psm1

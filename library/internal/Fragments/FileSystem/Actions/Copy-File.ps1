@@ -11,7 +11,7 @@ function Copy-File {
         $target = Get-Path $Destination
         if (-not [IO.File]::Exists($source)) { throw "Not a file: $source" }
         if ([IO.Directory]::Exists($target)) { throw "Destination must be a file path: $target" }
-        if (-not [IO.Directory]::Exists([IO.Path]::GetDirectoryName($target))) {
+        if (-not [IO.Directory]::Exists((Get-PathPart $target -Part Parent -PreserveTrailingSeparator))) {
             throw "Destination directory does not exist: $target"
         }
         if ([IO.File]::Exists($target) -and -not $Overwrite) {

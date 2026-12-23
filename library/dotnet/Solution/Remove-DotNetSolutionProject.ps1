@@ -7,16 +7,10 @@ param(
 
 begin {
     $ErrorActionPreference = 'Stop'
-    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+    Import-Module (Join-Path $PSScriptRoot '../MaintenancePowerShell.DotNet.psd1' -Scope Local) -Verbose:$false -ErrorAction Stop
 }
 
 process {
-    $path = Get-Solution $Solution
-    $projects = @($Project | ForEach-Object { if ($_ -match '[\\/]' -or $_ -match '\.[^\\/]*proj$') { Get-Path $_ } else { $_ } })
-    $arguments = @('sln', $path, 'remove') + $projects
-
-    if ($PSCmdlet.ShouldProcess($path, 'Remove solution projects')) {
-        Invoke-NativeCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments $arguments | ForEach-Object { Write-Verbose $_ }
-        $path
-    }
+    MaintenancePowerShell.DotNet\Remove-DotNetSolutionProject @PSBoundParameters -Verbose:($VerbosePreference -eq 'Continue') `
+        -WhatIf:$WhatIfPreference -Confirm:($ConfirmPreference -ne 'None' -and $ConfirmPreference -le [System.Management.Automation.ConfirmImpact]::Medium)
 }

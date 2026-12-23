@@ -7,6 +7,7 @@ Uses isolated local Git repositories to test staged/unstaged filtering, untracke
 ## Samples
 
 Ownership cases include a deleted descendant and a project at the repository root.
+Inventory and change mapping are also checked before and after removing a staged generic MSBuild manifest.
 Fixtures use the library's `New-Folder`, `New-File`, `Write-Json` and `Copy-File` functions.
 Repository initialization and staging exercise `Invoke-GitCommand` against the temporary directory.
 

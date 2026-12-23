@@ -7,8 +7,8 @@ function Remove-Folder {
 
     process {
         $full = Get-Path $Path
-        $root = [IO.Path]::GetPathRoot($full)
-        if ([IO.Path]::TrimEndingDirectorySeparator($full) -eq [IO.Path]::TrimEndingDirectorySeparator($root)) {
+        $root = Get-PathPart $full -Part Root
+        if ((Get-NormalizedAbsolutePath $full) -eq (Get-NormalizedAbsolutePath $root)) {
             throw "Refusing to remove a volume root: $full"
         }
         if (-not ([IO.Directory]::Exists($full))) {

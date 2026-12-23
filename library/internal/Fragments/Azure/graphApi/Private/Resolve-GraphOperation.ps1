@@ -2,7 +2,7 @@ function Resolve-GraphOperation {
     [CmdletBinding()]
     param([string]$Operation, [hashtable]$Ids, [hashtable]$Body)
 
-    $catalog = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot '../Endpoints.psd1')
+    $catalog = Read-PowerShellDataFile (Join-Path $PSScriptRoot '../Endpoints.psd1')
     if (-not $catalog.ContainsKey($Operation)) { throw "Unknown Graph operation: $Operation" }
     $entry = $catalog[$Operation]
     $base = 'https://graph.microsoft.com/v1.0'

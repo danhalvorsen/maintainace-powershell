@@ -43,4 +43,15 @@ Describe 'Git change and ownership fragments' {
         (Resolve-GitProject -RepositoryPath $repo -Path '.' -Type Node).Directory | Should -Be '.'
         { Get-GitChange -RepositoryPath $repo -BaseBranch missing } | Should -Throw
     }
+
+    It 'distinguishes existing inventory from deleted manifests without changing the extension policy' {
+        $project = New-File (Join-Path $app 'Build.PROJ') -Content '<Project/>'
+        $null = New-File (Join-Path $app 'Build.proj.user')
+        @(Get-GitDotNetProjectFile $repo) | Should -Be @($project)
+        $null = Invoke-GitCommand $repo @('add','--','nested app')
+        Remove-File $project -Confirm:$false
+        $changes = @(Get-GitChange -RepositoryPath $repo -UnstagedOnly)
+        @(Get-GitChangedDotNetProjectPath $repo $changes) | Should -Be @($project)
+        @(Get-GitDotNetProjectFile $repo).Count | Should -Be 0
+    }
 }

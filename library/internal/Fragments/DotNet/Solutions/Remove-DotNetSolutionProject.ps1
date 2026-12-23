@@ -1,0 +1,18 @@
+function Remove-DotNetSolutionProject {
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory, Position = 0, ValueFromPipeline)][string]$Solution,
+        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string[]]$Project
+    )
+
+    process {
+        $path = Get-Solution $Solution
+        $projects = @($Project | ForEach-Object { if ($_ -match '[\\/]' -or $_ -match '\.[^\\/]*proj$') { Get-Path $_ } else { $_ } })
+        $arguments = @('sln', $path, 'remove') + $projects
+
+        if ($PSCmdlet.ShouldProcess($path, 'Remove solution projects')) {
+            Invoke-NativeCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments $arguments | ForEach-Object { Write-Verbose $_ }
+            $path
+        }
+    }
+}
