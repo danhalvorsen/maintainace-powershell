@@ -2,7 +2,7 @@
 BeforeAll {
     $library = Join-Path $PSScriptRoot '../../../..'
     Import-Module (Join-Path $library 'internal/Fragment.psm1')
-    $run = Join-Path $library 'dotnet/dotnet-test/run-test-on-projects-that-is-git-changed/Test-GitChangedDotNetProject.ps1'
+    $run = Join-Path $library 'dotnet/dotnet-test/runChangedProjects/Test-GitChangedDotNetProject.ps1'
     $dotnetModule = Join-Path $library 'dotnet/MaintenancePowerShell.DotNet.psd1'
 }
 
@@ -17,7 +17,7 @@ Describe 'Testing Git-changed .NET projects' -Tag 'DotNetIntegration' {
         $direct = New-File (Join-Path $repo 'Direct.proj') -Content ($testTemplate -f 'Core.proj')
         $indirect = New-File (Join-Path $repo 'Indirect.proj') -Content ($testTemplate -f 'Middle.proj')
         $unrelated = New-File (Join-Path $repo 'Unrelated.Tests.proj') -Content '<Project><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup><Target Name="VSTest"><Error Text="Unrelated test ran"/></Target></Project>'
-        $options = @{ RepositoryPath = $repo; DependentTests = $true; StagedOnly = $true; NoRestore = $true }
+        $options = @{ RepositoryPath = $repo; DependentTests = $true; StagedOnly = $true; NoRestore = $true; Verbosity = 'minimal' }
         @(& $run @options -WhatIf).Count | Should -Be 0
         Test-FileSystemPath "$direct.runs" | Should -BeFalse
         $results = @(& $run @options)

@@ -13,7 +13,7 @@ begin {
 process {
     $folder = Get-Path $Root -Existing
     $manifest = Join-Path $folder 'package.json'
-    if (-not [IO.File]::Exists($manifest)) { throw "Workspace manifest not found: $manifest" }
+    if (-not (Test-FileSystemPath $manifest -Kind File)) { throw "Workspace manifest not found: $manifest" }
     $workspace = Read-Json $manifest
     if ($workspace['workspaces'] -notcontains 'packages/*' -or
         $workspace['workspaces'] -notcontains 'application') {
@@ -21,13 +21,13 @@ process {
     }
     if ($IncludeRoot) { $manifest }
     $application = Join-Path $folder 'application/package.json'
-    if ([IO.File]::Exists($application)) { $application }
+    if (Test-FileSystemPath $application -Kind File) { $application }
     $packages = Join-Path $folder 'packages'
-    if ([IO.Directory]::Exists($packages)) {
+    if (Test-FileSystemPath $packages -Kind Folder) {
         & (Join-Path $PSScriptRoot '../folders/actions/Get-Folder.ps1') -Path $packages |
             ForEach-Object {
                 $package = Join-Path $_ 'package.json'
-                if ([IO.File]::Exists($package)) { $package }
+                if (Test-FileSystemPath $package -Kind File) { $package }
             }
     }
 }

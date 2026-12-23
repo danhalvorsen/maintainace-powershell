@@ -4,7 +4,7 @@
 
 Removes a directory. Nonempty directories require explicit `-Recurse`; volume roots and directory links are rejected. Missing targets are a no-op and no deleted path is emitted. Uses high-impact confirmation and supports WhatIf.
 
-This entry point delegates to the [Remove-Folder function](../../../internal/Fragments/FileSystem/Actions/documentation/README-Remove-Folder.md).
+This entry point delegates to the [Remove-Folder function](../../../internal/Fragments/FileSystem/Actions/Folder/Mutation/documentation/README-Remove-Folder.md).
 
 ## Samples
 

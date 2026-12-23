@@ -20,10 +20,12 @@ Describe 'Git change and ownership fragments' {
         $staged = @(Get-GitChange -RepositoryPath $app -StagedOnly)
         $staged.Count | Should -Be 1
         $staged[0].Path | Should -BeExactly 'nested app/file [one].txt'
+        $staged[0].Status | Should -BeExactly 'AM'
         $staged[0].IsUnstaged | Should -BeTrue
         $unstaged = @(Get-GitChange -RepositoryPath $repo -UnstagedOnly)
         $unstaged.Count | Should -Be 2
         ($unstaged | Where-Object Path -eq 'nested app/other.txt').IsStaged | Should -BeFalse
+        ($unstaged | Where-Object Path -eq 'nested app/other.txt').Status | Should -BeExactly '??'
     }
 
     It 'resolves a pipeline against its originating repository and stops at the nearest matching level' {
@@ -53,5 +55,16 @@ Describe 'Git change and ownership fragments' {
         $changes = @(Get-GitChange -RepositoryPath $repo -UnstagedOnly)
         @(Get-GitChangedDotNetProjectPath $repo $changes) | Should -Be @($project)
         @(Get-GitDotNetProjectFile $repo).Count | Should -Be 0
+    }
+
+    It 'projects archive records with status and default archived markers' {
+        $null = New-File -Path $source -Content 'staged'
+        $null = Invoke-GitCommand -RepositoryPath $repo -Arguments @('add','--','nested app')
+        $null = New-File -Path (Join-Path $repo 'new.txt') -Content 'new'
+        $records = @(Get-GitChangeArchiveRecord -RepositoryPath $repo -NoRenames)
+        $records.Count | Should -Be 2
+        ($records | Where-Object Path -eq 'nested app/file [one].txt').Status | Should -BeExactly 'A '
+        ($records | Where-Object Path -eq 'new.txt').Status | Should -BeExactly '??'
+        @($records | Where-Object Archived).Count | Should -Be 0
     }
 }

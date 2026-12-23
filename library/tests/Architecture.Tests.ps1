@@ -17,6 +17,122 @@ BeforeAll {
         }
     )
     $scripts = @($sourceFiles | Where-Object { $_.Extension -in @('.ps1', '.psm1') })
+
+    function Get-ArchitectureContext {
+        param([Parameter(Mandatory)][string]$Text)
+        ((($Text -replace '\s+', ' ') -replace "^\s+|\s+$", '') -replace '\s*([(),\[\]{}])\s*', '$1')
+    }
+
+    function New-ArchitectureViolation {
+        param(
+            [Parameter(Mandatory)][string]$RuleId,
+            [Parameter(Mandatory)][string]$File,
+            [Parameter(Mandatory)][string]$Operation,
+            [Parameter(Mandatory)][string]$Context,
+            [Parameter(Mandatory)][int]$Line
+        )
+        [pscustomobject]@{
+            RuleId    = $RuleId
+            File      = $File
+            Operation = $Operation
+            Context   = $Context
+            Line      = $Line
+        }
+    }
+
+    function Get-ArchitectureViolationIdentity {
+        param([Parameter(Mandatory)]$Violation)
+        "$($Violation.RuleId)|$($Violation.File)|$($Violation.Operation)|$($Violation.Context)"
+    }
+
+    function Get-ArchitectureViolationBag {
+        param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Violations)
+        $bag = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
+        foreach ($violation in $Violations) {
+            $id = Get-ArchitectureViolationIdentity $violation
+            if (-not $bag.ContainsKey($id)) {
+                $bag[$id] = [pscustomobject]@{
+                    Count      = 0
+                    Occurrences = [Collections.Generic.List[object]]::new()
+                }
+            }
+            $bucket = $bag[$id]
+            $bucket.Count++
+            $bucket.Occurrences.Add($violation)
+        }
+        $bag
+    }
+
+    function Compare-ArchitectureViolations {
+        param(
+            [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Current,
+            [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Baseline
+        )
+        $currentBag = Get-ArchitectureViolationBag $Current
+        $baselineBag = Get-ArchitectureViolationBag $Baseline
+        $allIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($id in $currentBag.Keys) { $null = $allIds.Add($id) }
+        foreach ($id in $baselineBag.Keys) { $null = $allIds.Add($id) }
+
+        $new = [Collections.Generic.List[object]]::new()
+        $debt = [Collections.Generic.List[object]]::new()
+        $resolved = [Collections.Generic.List[object]]::new()
+        foreach ($id in $allIds) {
+            $currentCount = if ($currentBag.ContainsKey($id)) { $currentBag[$id].Count } else { 0 }
+            $baselineCount = if ($baselineBag.ContainsKey($id)) { $baselineBag[$id].Count } else { 0 }
+            $pair = [pscustomobject]@{
+                Identity = $id
+                CurrentCount = $currentCount
+                BaselineCount = $baselineCount
+                CurrentSample = if ($currentBag.ContainsKey($id)) { $currentBag[$id].Occurrences[0] } else { $null }
+                BaselineSample = if ($baselineBag.ContainsKey($id)) { $baselineBag[$id].Occurrences[0] } else { $null }
+            }
+            if ($currentCount -gt $baselineCount) {
+                $new.Add($pair)
+            } elseif ($currentCount -lt $baselineCount) {
+                $resolved.Add($pair)
+            } else {
+                $debt.Add($pair)
+            }
+        }
+        [pscustomobject]@{
+            New = @($new)
+            Debt = @($debt)
+            Resolved = @($resolved)
+        }
+    }
+
+    function Read-ArchitectureBaseline {
+        param([Parameter(Mandatory)][string]$Path)
+        if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+            throw "ARCH004 baseline file not found: $Path"
+        }
+        try {
+            $entries = @(Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json)
+        } catch {
+            throw "ARCH004 baseline is unreadable: $Path"
+        }
+        $required = @('RuleId', 'File', 'Operation', 'Context')
+        foreach ($entry in $entries) {
+            foreach ($field in $required) {
+                if (-not $entry.PSObject.Properties.Name.Contains($field)) {
+                    throw "ARCH004 baseline entry missing '$field': $Path"
+                }
+            }
+        }
+        $bag = Get-ArchitectureViolationBag @($entries)
+        foreach ($id in $bag.Keys) {
+            if ($bag[$id].Count -gt 1) {
+                throw "ARCH004 baseline has duplicate identity '$id': $Path"
+            }
+        }
+        @($entries)
+    }
+
+    function Format-ArchitectureViolation {
+        param([Parameter(Mandatory)]$Violation)
+        "$($Violation.File):$($Violation.Line): direct operation '$($Violation.Operation)' (context: $($Violation.Context))"
+    }
 }
 
 Describe 'Workspace architecture' {
@@ -63,6 +179,212 @@ Describe 'Workspace architecture' {
             }
         }
         $violations | Should -BeNullOrEmpty
+    }
+
+    It 'reuses shared path comparers instead of inline platform branches' {
+        $allowed = @(
+            Join-Path $libraryRoot 'internal/Fragments/FileSystem/Paths/Get-PathComparer.ps1'
+            Join-Path $libraryRoot 'internal/Fragments/FileSystem/Paths/Get-PathComparison.ps1'
+        )
+        $violations = @(
+            foreach ($script in Get-ChildItem -LiteralPath $libraryRoot -Recurse -File -Include '*.ps1','*.psm1') {
+                if ($script.FullName -in $allowed) { continue }
+                $text = Get-Content -LiteralPath $script.FullName -Raw
+                if ($text -match '\$comparer\s*=\s*if\s*\(\$IsWindows\)\s*\{\s*\[StringComparer\]::OrdinalIgnoreCase\s*\}\s*else\s*\{\s*\[StringComparer\]::Ordinal\s*\}') {
+                    "$($script.FullName):inline comparer"
+                }
+                if ($text -match '\$comparison\s*=\s*if\s*\(\$IsWindows\)\s*\{\s*\[StringComparison\]::OrdinalIgnoreCase\s*\}\s*else\s*\{\s*\[StringComparison\]::Ordinal\s*\}') {
+                    "$($script.FullName):inline comparison"
+                }
+            }
+        )
+        $violations | Should -BeNullOrEmpty
+    }
+
+    It 'ARCH004: feature operations compose fragments instead of implementing native operations' {
+        # Public library scripts are checked; loaders, templates, tests and fragment
+        # implementations are not feature entry points.
+        $production = @(Get-ChildItem -LiteralPath $libraryRoot -Recurse -File -Filter '*.ps1' |
+            Sort-Object FullName -CaseSensitive |
+            ForEach-Object {
+                $relative = Get-PathDifference $libraryRoot $_.FullName
+                $parts = $relative -split '[\\/]'
+                if ($parts[0] -notin @('tests', 'templates')) {
+                    [pscustomobject]@{ File = $_; Relative = $relative; Parts = $parts }
+                }
+            })
+        $fragments = @($production | Where-Object {
+            $_.Parts -contains 'Fragments' -and $_.Parts -notcontains 'Private'
+        })
+        $features = @($production | Where-Object {
+            $_.Parts -notcontains 'Internal' -and $_.Parts -notcontains 'Fragments'
+        })
+        $fragments.Count | Should -BeGreaterThan 0
+        $features.Count | Should -BeGreaterThan 0
+
+        # Other checked feature entry points may also be composed. Basic pipeline,
+        # diagnostics, path assembly and module-loading commands are orchestration.
+        $allowed = @(
+            'Import-Module', 'Join-Path', 'Split-Path', 'Get-Location',
+            'Push-Location', 'Pop-Location',
+            'Where-Object', 'ForEach-Object', 'Select-Object', 'Sort-Object',
+            'Group-Object', 'Measure-Object', 'Out-Null', 'Write-Output',
+            'Write-Verbose', 'Write-Debug', 'Write-Warning', 'Write-Error',
+            'Write-Information', 'Write-Progress'
+            $fragments.File.BaseName
+            $features.File.BaseName
+        )
+
+        $violations = @(foreach ($feature in $features) {
+            $tokens = $null
+            $errors = $null
+            $ast = [Management.Automation.Language.Parser]::ParseFile(
+                $feature.File.FullName, [ref]$tokens, [ref]$errors)
+            foreach ($errorItem in $errors) {
+                New-ArchitectureViolation -RuleId 'ARCH004' -File $feature.Relative -Operation 'parse error' `
+                    -Context (Get-ArchitectureContext $errorItem.Message) -Line $errorItem.Extent.StartLineNumber
+            }
+            if ($errors.Count) { continue }
+
+            $nodes = $ast.FindAll({
+                param($node)
+                $node -is [Management.Automation.Language.CommandAst] -or
+                $node -is [Management.Automation.Language.TypeExpressionAst] -or
+                $node -is [Management.Automation.Language.FileRedirectionAst]
+            }, $true)
+
+            foreach ($node in $nodes) {
+                $operation = $null
+                if ($node -is [Management.Automation.Language.CommandAst]) {
+                    $command = $node.GetCommandName()
+                    # Existing script-path compositions often use dynamic call
+                    # expressions. This first rule cannot resolve those targets.
+                    if (-not $command) { continue }
+                    $name = ($command -split '\\')[-1]
+                    if ($name -notin $allowed) { $operation = $command }
+                } elseif ($node -is [Management.Automation.Language.TypeExpressionAst]) {
+                    $type = $node.TypeName.FullName
+                    if ($type -match '^(System\.)?(IO\.(File|Directory|FileInfo|DirectoryInfo|FileStream|StreamReader|StreamWriter|Path)|Diagnostics\.Process|Text\.RegularExpressions\.Regex|Text\.Json\.(JsonDocument|JsonSerializer)|Xml\.Linq\.XDocument)$' -or
+                        $type -eq 'regex') {
+                        $operation = "[$type]"
+                    }
+                } else {
+                    $operation = 'File redirection'
+                }
+                if ($null -ne $operation) {
+                    New-ArchitectureViolation -RuleId 'ARCH004' -File $feature.Relative -Operation $operation `
+                        -Context (Get-ArchitectureContext $node.Extent.Text) -Line $node.Extent.StartLineNumber
+                }
+            }
+        })
+        $useBaseline = $env:ARCH004_BASELINE -eq '1'
+        if (-not $useBaseline) {
+            $violations.Count | Should -Be 0 -Because (
+                "ARCH004 requires feature operations to use fragments:`n" +
+                (($violations | ForEach-Object { Format-ArchitectureViolation $_ }) -join [Environment]::NewLine))
+            return
+        }
+
+        $defaultBaseline = Join-Path $PSScriptRoot 'Architecture.ARCH004.baseline.json'
+        $baselinePath = if ($env:ARCH004_BASELINE_PATH) { $env:ARCH004_BASELINE_PATH } else { $defaultBaseline }
+        $baseline = Read-ArchitectureBaseline $baselinePath
+        $comparison = Compare-ArchitectureViolations -Current $violations -Baseline $baseline
+        if ($comparison.Resolved.Count -gt 0) {
+            Write-Verbose ("ARCH004 resolved violations:`n" + (($comparison.Resolved |
+                    ForEach-Object { "$($_.BaselineSample.File): '$($_.BaselineSample.Operation)' (context: $($_.BaselineSample.Context)) x$($_.BaselineCount - $_.CurrentCount)" }) -join [Environment]::NewLine))
+        }
+        if ($comparison.Debt.Count -gt 0) {
+            Write-Verbose ("ARCH004 registered debt:`n" + (($comparison.Debt |
+                    ForEach-Object { "$($_.CurrentSample.File): '$($_.CurrentSample.Operation)' (context: $($_.CurrentSample.Context)) x$($_.CurrentCount)" }) -join [Environment]::NewLine))
+        }
+        $comparison.New.Count | Should -Be 0 -Because (
+            "ARCH004 new violations are not allowed:`n" +
+            (($comparison.New | ForEach-Object {
+                        $sample = $_.CurrentSample
+                        "$($sample.File):$($sample.Line): direct operation '$($sample.Operation)' (context: $($sample.Context)) x$($_.CurrentCount - $_.BaselineCount)"
+                    }) -join [Environment]::NewLine))
+    }
+
+    It 'ARCH004 baseline unit: empty baseline and no violations passes' {
+        $comparison = Compare-ArchitectureViolations -Current @() -Baseline @()
+        $comparison.New.Count | Should -Be 0
+        $comparison.Debt.Count | Should -Be 0
+        $comparison.Resolved.Count | Should -Be 0
+    }
+
+    It 'ARCH004 baseline unit: empty baseline with violations fails as new' {
+        $violation = New-ArchitectureViolation -RuleId 'ARCH004' -File 'a.ps1' -Operation 'Get-Date' -Context 'Get-Date' -Line 1
+        $comparison = Compare-ArchitectureViolations -Current @($violation) -Baseline @()
+        $comparison.New.Count | Should -Be 1
+        $comparison.Debt.Count | Should -Be 0
+        $comparison.Resolved.Count | Should -Be 0
+    }
+
+    It 'ARCH004 baseline unit: registered violation is tracked as debt' {
+        $baseline = @(New-ArchitectureViolation -RuleId 'ARCH004' -File 'a.ps1' -Operation 'Get-Date' -Context 'Get-Date' -Line 9)
+        $current = @(New-ArchitectureViolation -RuleId 'ARCH004' -File 'a.ps1' -Operation 'Get-Date' -Context 'Get-Date' -Line 42)
+        $comparison = Compare-ArchitectureViolations -Current $current -Baseline $baseline
+        $comparison.New.Count | Should -Be 0
+        $comparison.Debt.Count | Should -Be 1
+        $comparison.Resolved.Count | Should -Be 0
+    }
+
+    It 'ARCH004 baseline unit: new violation fails even with existing debt' {
+        $baseline = @(New-ArchitectureViolation -RuleId 'ARCH004' -File 'a.ps1' -Operation 'Get-Date' -Context 'Get-Date' -Line 1)
+        $current = @(
+            New-ArchitectureViolation -RuleId 'ARCH004' -File 'a.ps1' -Operation 'Get-Date' -Context 'Get-Date' -Line 2
+            New-ArchitectureViolation -RuleId 'ARCH004' -File 'b.ps1' -Operation 'Get-Item' -Context 'Get-Item' -Line 3
+        )
+        $comparison = Compare-ArchitectureViolations -Current $current -Baseline $baseline
+        $comparison.New.Count | Should -Be 1
+        $comparison.Debt.Count | Should -Be 1
+        $comparison.Resolved.Count | Should -Be 0
+    }
+
+    It 'ARCH004 baseline unit: one removed and one introduced fails and reports resolved' {
+        $baseline = @(New-ArchitectureViolation -RuleId 'ARCH004' -File 'old.ps1' -Operation 'Get-Date' -Context 'Get-Date' -Line 1)
+        $current = @(New-ArchitectureViolation -RuleId 'ARCH004' -File 'new.ps1' -Operation 'Get-Item' -Context 'Get-Item' -Line 1)
+        $comparison = Compare-ArchitectureViolations -Current $current -Baseline $baseline
+        $comparison.New.Count | Should -Be 1
+        $comparison.Debt.Count | Should -Be 0
+        $comparison.Resolved.Count | Should -Be 1
+    }
+
+    It 'ARCH004 baseline unit: identical identity on another line remains existing debt' {
+        $baseline = @(New-ArchitectureViolation -RuleId 'ARCH004' -File 'a.ps1' -Operation 'Get-Date' -Context 'Get-Date' -Line 10)
+        $current = @(New-ArchitectureViolation -RuleId 'ARCH004' -File 'a.ps1' -Operation 'Get-Date' -Context 'Get-Date' -Line 90)
+        $comparison = Compare-ArchitectureViolations -Current $current -Baseline $baseline
+        $comparison.New.Count | Should -Be 0
+        $comparison.Debt.Count | Should -Be 1
+        $comparison.Resolved.Count | Should -Be 0
+    }
+
+    It 'ARCH004 baseline unit: duplicate identical occurrence is new multiplicity and fails' {
+        $baseline = @(New-ArchitectureViolation -RuleId 'ARCH004' -File 'a.ps1' -Operation 'Get-Date' -Context 'Get-Date' -Line 1)
+        $current = @(
+            New-ArchitectureViolation -RuleId 'ARCH004' -File 'a.ps1' -Operation 'Get-Date' -Context 'Get-Date' -Line 1
+            New-ArchitectureViolation -RuleId 'ARCH004' -File 'a.ps1' -Operation 'Get-Date' -Context 'Get-Date' -Line 2
+        )
+        $comparison = Compare-ArchitectureViolations -Current $current -Baseline $baseline
+        $comparison.New.Count | Should -Be 1
+        $comparison.New[0].CurrentCount | Should -Be 2
+        $comparison.New[0].BaselineCount | Should -Be 1
+    }
+
+    It 'ARCH004 baseline unit: disappearing registered violation is resolved debt' {
+        $baseline = @(New-ArchitectureViolation -RuleId 'ARCH004' -File 'a.ps1' -Operation 'Get-Date' -Context 'Get-Date' -Line 1)
+        $comparison = Compare-ArchitectureViolations -Current @() -Baseline $baseline
+        $comparison.New.Count | Should -Be 0
+        $comparison.Debt.Count | Should -Be 0
+        $comparison.Resolved.Count | Should -Be 1
+    }
+
+    It 'ARCH004 baseline unit: invalid or unreadable baseline fails' {
+        $path = Join-Path $TestDrive 'bad-baseline.json'
+        Set-Content -LiteralPath $path -Value '{ this is not json }'
+        { Read-ArchitectureBaseline $path } | Should -Throw '*unreadable*'
+        Set-Content -LiteralPath $path -Value '[{"RuleId":"ARCH004","File":"a.ps1"}]'
+        { Read-ArchitectureBaseline $path } | Should -Throw '*missing*'
     }
 
     It 'keeps test scripts under directories matching their source owners' {

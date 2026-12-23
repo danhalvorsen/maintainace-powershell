@@ -50,7 +50,7 @@ foreach ($file in $files) {
 
 foreach ($file in $files) {
     $relativePath = Get-PathDifference $fragmentRoot $file.FullName
-    if (($relativePath -split '[\\/]') -notcontains 'Private') {
+    if ((Split-PortablePath $relativePath -SkipEmpty) -notcontains 'Private') {
         $publicNames.Add($file.BaseName)
     }
 }

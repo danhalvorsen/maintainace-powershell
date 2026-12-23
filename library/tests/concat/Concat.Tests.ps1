@@ -3,6 +3,8 @@ BeforeAll {
     $libraryRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).ProviderPath
     $concat = Join-Path (Split-Path -Parent $libraryRoot) 'concat.ps1'
     $tree = Join-Path $libraryRoot 'folders/actions/Get-TreeFile.ps1'
+    $select = Join-Path $libraryRoot 'concat/Query/Select-ConcatFile.ps1'
+    $policy = Get-Content -LiteralPath (Join-Path $libraryRoot 'templates/concat/default.json') -Raw | ConvertFrom-Json -AsHashtable
 }
 Describe 'Repository concatenation' {
     BeforeEach {
@@ -36,6 +38,12 @@ Describe 'Repository concatenation' {
         $text | Should -Match 'BEGIN FILE: b\.csproj'
         $text | Should -Not -Match 'BEGIN FILE: \.npmrc'
     }
+    It 'supports additional directory exclusions for tree traversal' {
+        $null = & $concat -Root $root -OutputPath $output -ExcludeDirectories @('packages')
+        $text = [IO.File]::ReadAllText($output)
+        $text | Should -Not -Match 'BEGIN FILE: packages/module/src/index\.ts'
+        $text | Should -Match 'BEGIN FILE: b\.csproj'
+    }
     It 'writes nothing on WhatIf and refuses to overwrite unrelated files' {
         $null = & $concat -Root $root -OutputPath $output -WhatIf
         Test-Path -LiteralPath $output | Should -BeFalse
@@ -47,6 +55,12 @@ Describe 'Repository concatenation' {
         $paths = @(& $tree -Root $root -ExcludeDirectories @('node_modules', '.nuget') -ExcludeDirectoryContaining @('*.nupkg'))
         $paths | Should -Contain (Join-Path $root 'packages/module/src/index.ts')
         @($paths | Where-Object { $_ -match 'node_modules|legacy\.1\.0|\.nuget' }).Count | Should -Be 0
+    }
+    It 'supports explicit extension filtering during selection' {
+        $paths = @(& $tree -Root $root -DirectoryFilter $policy.excludedDirectories -ExcludeDirectoryContaining $policy.excludeDirectoryContaining)
+        $selected = @($paths | & $select -Root $root -Policy $policy -FileExtensionFilter 'csproj')
+        $selected.Count | Should -Be 1
+        $selected[0] | Should -Be (Join-Path $root 'b.csproj')
     }
     It 'writes a valid empty snapshot' {
         $null = & $concat -Root $root -OutputPath $output -Include @('no-such-file')

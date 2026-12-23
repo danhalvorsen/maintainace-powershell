@@ -13,7 +13,7 @@ process {
     $target = Get-Path $Path
     $format = (Get-PathPart $target -Part Extension -PreserveTrailingSeparator).TrimStart('.').ToLowerInvariant()
     if ($format -notin @('sln', 'slnx')) { throw "Expected a .sln or .slnx path: $target" }
-    if ([IO.File]::Exists($target)) {
+    if (Test-FileSystemPath $target -Kind File) {
         $target
     } elseif ($PSCmdlet.ShouldProcess($target, 'Create solution')) {
         Invoke-NativeCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments @('new', 'sln', '--name',

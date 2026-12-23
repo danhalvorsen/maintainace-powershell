@@ -2,7 +2,8 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory, Position = 0, ValueFromPipeline)][string]$Project,
-    [switch]$NoRestore
+    [switch]$NoRestore,
+    [ValidateSet('quiet', 'minimal', 'normal', 'detailed', 'diagnostic')][string]$Verbosity
 )
 
 begin {
@@ -11,6 +12,13 @@ begin {
 }
 
 process {
-    MaintenancePowerShell.DotNet\Test-DotNetProject -Project $Project -NoRestore:$NoRestore -WhatIf:$WhatIfPreference `
-        -Verbose:($VerbosePreference -eq 'Continue') -Confirm:($ConfirmPreference -ne 'None' -and $ConfirmPreference -le [System.Management.Automation.ConfirmImpact]::Medium)
+    $params = @{
+        Project = $Project
+        NoRestore = $NoRestore
+        WhatIf = $WhatIfPreference
+        Verbose = ($VerbosePreference -eq 'Continue')
+        Confirm = ($ConfirmPreference -ne 'None' -and $ConfirmPreference -le [System.Management.Automation.ConfirmImpact]::Medium)
+    }
+    if ($PSBoundParameters.ContainsKey('Verbosity')) { $params.Verbosity = $Verbosity }
+    MaintenancePowerShell.DotNet\Test-DotNetProject @params
 }

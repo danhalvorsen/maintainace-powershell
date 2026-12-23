@@ -73,6 +73,17 @@ to a second exported command, and verify the resulting value.
 
 ## Dependency and extension rules
 
+**ARCH004 — Feature composition.** User-facing feature scripts under
+`library/` compose reusable fragments and other checked feature entry points.
+Do not implement native resource operations in features. If an operation
+has no compatible fragment, implement and test the missing fragment first.
+Basic PowerShell control flow, pipeline composition, parameter mapping,
+path assembly, module loading and reporting remain orchestration.
+The first architecture check covers statically named commands and selected
+direct .NET operation types; dynamic targets and arbitrary member calls
+require further analysis. A passing check is not proof of full compliance.
+
+
 - Prefer small interfaces/contracts, explicit dependencies and composition over
   inheritance, globals, service locators and implicit state. Introduce a new
   abstraction only for a demonstrated extension point or substitution need.

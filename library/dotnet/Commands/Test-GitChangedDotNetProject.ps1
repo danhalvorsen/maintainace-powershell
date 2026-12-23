@@ -6,7 +6,8 @@ function Test-GitChangedDotNetProject {
         [Parameter(ParameterSetName = 'Staged')][switch]$StagedOnly,
         [Parameter(ParameterSetName = 'Unstaged')][switch]$UnstagedOnly,
         [switch]$NoRestore,
-        [switch]$DependentTests
+        [switch]$DependentTests,
+        [ValidateSet('quiet', 'minimal', 'normal', 'detailed', 'diagnostic')][string]$Verbosity
     )
 
     $root = Get-GitRoot $RepositoryPath
@@ -27,7 +28,14 @@ function Test-GitChangedDotNetProject {
         }
         foreach ($file in $files) {
             if ($PSCmdlet.ShouldProcess($file, 'Run dotnet test')) {
-                Test-DotNetProject -Project $file -NoRestore:$NoRestore -Confirm:$false -Verbose:($VerbosePreference -eq 'Continue')
+                $test = @{
+                    Project = $file
+                    NoRestore = $NoRestore
+                    Confirm = $false
+                    Verbose = ($VerbosePreference -eq 'Continue')
+                }
+                if ($PSBoundParameters.ContainsKey('Verbosity')) { $test.Verbosity = $Verbosity }
+                Test-DotNetProject @test
             }
         }
     } finally { Pop-Location }

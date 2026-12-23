@@ -11,19 +11,20 @@ param(
 
 begin {
     $ErrorActionPreference = 'Stop'
+    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
 
     $readJson = Join-Path $PSScriptRoot '../../folders/json/Read-JsonFile.ps1'
     $newJson = Join-Path $PSScriptRoot '../../folders/json/New-JsonFile.ps1'
 
-    $Template = (Resolve-Path -LiteralPath $Template).Path
+    $Template = Get-Path $Template -Existing
 }
 
 process {
-    $folder = (Resolve-Path -LiteralPath $Path).Path
-    $name = Split-Path -Leaf $folder
+    $folder = Get-Path $Path -Existing
+    $name = Get-PathPart $folder -Part FileName
     $target = Join-Path $folder 'package.json'
 
-    if (-not (Test-Path -LiteralPath $target)) {
+    if (-not (Test-FileSystemPath $target -Kind File)) {
         if ($PSCmdlet.ShouldProcess($target, 'Create package.json')) {
             $json = & $readJson -Path $Template
 

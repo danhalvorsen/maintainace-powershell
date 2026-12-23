@@ -15,7 +15,7 @@ process {
     $folder = Get-Path $Path
     $projectName = Get-PathPart $folder -Part FileName
     $target = Join-Path $folder "$projectName.csproj"
-    if ([IO.File]::Exists($target)) {
+    if (Test-FileSystemPath $target -Kind File) {
         Write-Verbose "Preserved existing test project; use maintenance fragments to change dependencies: $target"
         $target
     } elseif ($PSCmdlet.ShouldProcess($target, 'Create xUnit project with AwesomeAssertions')) {

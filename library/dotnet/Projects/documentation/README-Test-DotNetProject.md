@@ -2,7 +2,7 @@
 
 ## Description
 
-Runs tests through the .NET CLI and returns the absolute project path on success. -NoRestore suppresses implicit restore. Test failures terminate the pipeline. Supports WhatIf.
+Runs tests through the .NET CLI and returns the absolute project path on success. `-NoRestore` suppresses implicit restore, and `-Verbosity` sets `dotnet test --verbosity`. Test failures terminate the pipeline. Supports WhatIf.
 
 ## Samples
 

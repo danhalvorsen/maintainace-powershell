@@ -4,7 +4,7 @@
 
 Creates an empty file in an existing parent directory. Existing files are preserved and conflicting directory targets are rejected. Returns the absolute file path. Supports WhatIf.
 
-This entry point delegates to the [New-File function](../../../internal/Fragments/FileSystem/Actions/documentation/README-New-File.md).
+This entry point delegates to the [New-File function](../../../internal/Fragments/FileSystem/Actions/File/Mutation/documentation/README-New-File.md).
 
 ## Samples
 

@@ -3,6 +3,7 @@
 [OutputType([string])]
 param(
     [Parameter(Mandatory, Position = 0, ValueFromPipeline)][string]$Root,
+    [Alias('DirectoryFilter')]
     [string[]]$ExcludeDirectories = @(),
     [string[]]$ExcludeDirectoryContaining = @()
 )

@@ -20,7 +20,7 @@ function Build-GitChangedSolutionProject {
     try {
         $changes = @(Get-GitChange @query)
         if (-not $changes.Count) { return }
-        $comparer = if ($IsWindows) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
+        $comparer = Get-PathComparer
         $shared = $changes | Where-Object {
             (Get-PathPart $_.Path -Part Extension) -in '.props','.targets' -or
             (Get-PathPart $_.Path) -in 'global.json','NuGet.Config' -or

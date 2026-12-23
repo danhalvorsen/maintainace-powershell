@@ -9,4 +9,5 @@ Exported test function for an explicit project. The [checkout script](../../Proj
 ```powershell
 Import-Module .\library\dotnet\MaintenancePowerShell.DotNet.psd1
 'C:\src\App\Tests\Tests.csproj' | Test-DotNetProject -NoRestore
+'C:\src\App\Tests\Tests.csproj' | Test-DotNetProject -Verbosity minimal
 ```

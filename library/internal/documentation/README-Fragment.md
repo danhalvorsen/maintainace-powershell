@@ -8,9 +8,9 @@ Composition root for shared capability functions after the fragment migration. R
 
 The [filesystem actions](../Fragments/FileSystem/Actions) can also be called directly:
 
-Use [Read-TextFile](../Fragments/FileSystem/Actions/documentation/README-Read-TextFile.md)
-and [Write-TextFile](../Fragments/FileSystem/Actions/documentation/README-Write-TextFile.md)
-for encoding-aware edits, and [Read-PowerShellDataFile](../Fragments/FileSystem/Actions/documentation/README-Read-PowerShellDataFile.md)
+Use [Read-TextFile](../Fragments/FileSystem/Actions/File/Query/documentation/README-Read-TextFile.md)
+and [Write-TextFile](../Fragments/FileSystem/Actions/File/Mutation/documentation/README-Write-TextFile.md)
+for encoding-aware edits, and [Read-PowerShellDataFile](../Fragments/FileSystem/Actions/File/Query/documentation/README-Read-PowerShellDataFile.md)
 for PSD1 catalogs.
 
 ```powershell
@@ -24,7 +24,7 @@ For .NET folder moves, [plan project relocations](../Fragments/DotNet/Projects/d
 before [applying the path changes](../Fragments/DotNet/Projects/documentation/README-Set-DotNetRelocationPlan.md).
 For path inventories, [list supported extensions](../Fragments/DotNet/Projects/documentation/README-Get-DotNetProjectExtension.md)
 or [test a project filename](../Fragments/DotNet/Projects/documentation/README-Test-DotNetProjectFileName.md) without accessing the path.
-For query pipelines, filter [working-tree changes](../Fragments/Git/documentation/README-Get-GitChange.md)
+For query pipelines, filter [working-tree changes](../Fragments/Git/Query/documentation/README-Get-GitChange.md)
 or [evaluated package references](../Fragments/DotNet/Projects/documentation/README-Get-EvaluatedPackageReference.md)
 with `Where-Object` after fetching.
 

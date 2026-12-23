@@ -9,11 +9,11 @@ param(
 begin {
     $ErrorActionPreference = 'Stop'
     Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
-    $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
-    $comparer = if ($IsWindows) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
+    $comparison = Get-PathComparison
+    $comparer = Get-PathComparer
     $folders = foreach ($folder in $ModifiedFolder) {
         $full = Get-Path $folder -Existing
-        if (-not [IO.Directory]::Exists($full)) { throw "Not a directory: $full" }
+        if (-not (Test-FileSystemPath $full -Kind Folder)) { throw "Not a directory: $full" }
         Get-DirectoryPrefix $full
     }
 }
@@ -54,9 +54,9 @@ process {
         $directory = Get-PathPart $path -Part Parent
         $stage = New-StagingPath $directory -Extension (Get-PathPart $path -Part Extension)
         $layout = Set-PathExtension $stage '.slnx'
-        [IO.File]::Copy($path, $stage)
+        $null = Copy-File -Path $path -Destination $stage
         try {
-            $baseline = (Get-FileHash -LiteralPath $stage).Hash
+            $baseline = (Get-FileContentHash $stage).Hash
             if ($stage -ne $layout) {
                 Invoke-NativeCommand -Command dotnet -Arguments @('sln', $stage, 'migrate') | Write-Verbose
             }
@@ -74,14 +74,14 @@ process {
                 $null = & (Join-Path $PSScriptRoot 'Remove-DotNetSolutionProject.ps1') -Solution $stage -Project $project -Confirm:$false
                 $null = & (Join-Path $PSScriptRoot 'Add-DotNetSolutionProject.ps1') -Solution $stage -Project $project @placement -NoReferences -Confirm:$false
             }
-            if ((Get-FileHash -LiteralPath $path).Hash -ne $baseline) {
+            if ((Get-FileContentHash $path).Hash -ne $baseline) {
                 throw "Solution changed during refresh; refusing to replace it: $path"
             }
-            [IO.File]::Replace($stage, $path, [NullString]::Value)
+            $null = Move-File -Path $stage -Destination $path -Overwrite
             $path
         } finally {
-            [IO.File]::Delete($stage)
-            if ($layout -ne $stage) { [IO.File]::Delete($layout) }
+            if (Test-FileSystemPath $stage -Kind File) { $null = Remove-File $stage -Confirm:$false }
+            if ($layout -ne $stage -and (Test-FileSystemPath $layout -Kind File)) { $null = Remove-File $layout -Confirm:$false }
         }
     }
 }

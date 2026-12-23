@@ -28,9 +28,9 @@ if (-not $PSCmdlet.ShouldProcess($targetDescription, "Deploy single-tenant app '
     return
 }
 $validatedContext = Assert-AzContext -Context $context -TenantId $TenantId -SubscriptionId $SubscriptionId
-$deployment = New-AzSubscriptionDeployment -Name "entra-app-$([guid]::NewGuid().ToString('N'))" `
-    -Location $DeploymentLocation -DefaultProfile $validatedContext -TemplateFile $template `
-    -TemplateParameterObject @{ displayName = $DisplayName; uniqueName = $UniqueName } -ErrorAction Stop
+$deployment = Invoke-EntraSubscriptionDeployment -Name "entra-app-$([guid]::NewGuid().ToString('N'))" `
+    -Location $DeploymentLocation -Context $validatedContext -TemplateFile $template `
+    -TemplateParameterObject @{ displayName = $DisplayName; uniqueName = $UniqueName }
 if ($deployment.ProvisioningState -ne 'Succeeded') {
     throw "Application deployment did not succeed: $($deployment.ProvisioningState)"
 }

@@ -9,6 +9,7 @@ param(
 )
 process {
     $ErrorActionPreference = 'Stop'
+    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
     $get = Join-Path $PSScriptRoot 'Get-PowerShellModule.ps1'
     $existing = @(& $get -Name $Name -RequiredVersion $Version)
     if ($existing.Count -gt 0) {
@@ -20,7 +21,7 @@ process {
             throw "Expected exactly one matching module: $Name $Version in $Repository"
         }
         # Keep repository trust and license prompts; do not change user settings.
-        $null = Install-PSResource -InputObject $resource[0] -Scope $Scope -Repository $Repository -ErrorAction Stop -Confirm:$false
+        $null = Install-PowerShellResourceModule -Resource $resource[0] -Scope $Scope -Repository $Repository
         $installed = @(& $get -Name $Name -RequiredVersion $Version)
         if ($installed.Count -eq 0) { throw "Installed module is not discoverable: $Name $Version" }
         $installed[0]

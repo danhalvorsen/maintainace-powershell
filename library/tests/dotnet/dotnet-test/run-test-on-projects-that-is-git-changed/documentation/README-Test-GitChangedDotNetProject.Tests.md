@@ -2,7 +2,7 @@
 
 ## Description
 
-Creates an isolated Git working tree using the library fragments. Real, package-free `dotnet test` targets verify staged selection, deduplication, preview safety and failure propagation.
+Creates an isolated Git working tree using the library fragments. Real, package-free `dotnet test` targets verify staged selection, deduplication, preview safety, verbosity forwarding and failure propagation.
 
 ## Samples
 

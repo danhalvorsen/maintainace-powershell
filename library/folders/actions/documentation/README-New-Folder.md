@@ -4,7 +4,7 @@
 
 Ensures a directory exists, creating missing parent directories. Pipeline input is a path; output is the absolute directory path. Existing directories are preserved and a conflicting file is rejected. Supports WhatIf.
 
-This entry point delegates to the [New-Folder function](../../../internal/Fragments/FileSystem/Actions/documentation/README-New-Folder.md).
+This entry point delegates to the [New-Folder function](../../../internal/Fragments/FileSystem/Actions/Folder/Mutation/documentation/README-New-Folder.md).
 
 ## Samples
 

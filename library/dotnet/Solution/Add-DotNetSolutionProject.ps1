@@ -10,7 +10,7 @@ param(
 
 begin {
     $ErrorActionPreference = 'Stop'
-    Import-Module (Join-Path $PSScriptRoot '../MaintenancePowerShell.DotNet.psd1' -Scope Local) -Verbose:$false -ErrorAction Stop
+    Import-Module (Join-Path $PSScriptRoot '../MaintenancePowerShell.DotNet.psd1') -Scope Local -Verbose:$false -ErrorAction Stop
 }
 
 process {

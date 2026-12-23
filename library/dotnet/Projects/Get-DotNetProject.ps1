@@ -24,7 +24,7 @@ process {
             Where-Object {
                 $relative = Get-PathDifference $full $_
 
-                $excluded = ($relative -split '[\\/]') |
+                $excluded = (Split-PortablePath $relative -SkipEmpty) |
                     Where-Object { $_ -in $ExcludeDirectories }
 
                 -not $excluded -and (Test-DotNetProjectFileName $_)

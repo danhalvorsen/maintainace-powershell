@@ -3,7 +3,7 @@ function Get-DotNetPathReplacementPlan {
 
     $old = Get-Path $OldPath
     $new = Get-Project $NewPath
-    $comparer = if ($IsWindows) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
+    $comparer = Get-PathComparer
     if ($comparer.Equals($Owner,$new)) { throw "Cannot reference the project itself: $Owner" }
     $doc = Read-DotNetPathDocument $Owner
     $edits = @(foreach ($entry in Get-DotNetPathEntry $Owner $doc.Original) {

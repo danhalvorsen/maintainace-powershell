@@ -20,7 +20,7 @@ process {
     if (-not (Test-FileName $projectName)) { throw "Invalid project name: $projectName" }
     $extension = switch ($Language) { 'C#' { '.csproj' } 'F#' { '.fsproj' } 'VB' { '.vbproj' } }
     $target = Join-Path $folder ($projectName + $extension)
-    if ([IO.File]::Exists($target)) {
+    if (Test-FileSystemPath $target -Kind File) {
         Write-Verbose "Preserved existing project: $target"
         $target
     } elseif ($PSCmdlet.ShouldProcess($target, "Create $Type project")) {

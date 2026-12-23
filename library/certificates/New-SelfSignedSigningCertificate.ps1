@@ -11,7 +11,7 @@ param(
     [ValidateSet('CurrentUser', 'LocalMachine')]
     [string]$StoreLocation = 'CurrentUser',
 
-    [datetime]$NotAfter = (Get-Date).AddMonths(6),
+    [datetime]$NotAfter = (Get-CurrentDateTime).AddMonths(6),
 
     [ValidateSet(2048, 3072, 4096)]
     [int]$KeyLength = 2048,
@@ -20,8 +20,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot '../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
 
-if ($NotAfter -le (Get-Date)) {
+if ($NotAfter -le (Get-CurrentDateTime)) {
     throw 'Certificate expiration must be in the future.'
 }
 
@@ -32,10 +33,7 @@ $distinguishedName =
         $Subject
     )
 
-$existing = @(
-    Get-ChildItem -LiteralPath $store |
-        Where-Object { $_.Subject -eq $distinguishedName.Name }
-)
+$existing = @(Get-CertificateStoreSubject -Store $store -Subject $distinguishedName.Name)
 
 if ($existing.Count -gt 0 -and -not $AllowAdditionalCertificate) {
     throw "A certificate with subject '$Subject' already exists. Specify -AllowAdditionalCertificate for deliberate creation of another certificate."
@@ -45,14 +43,5 @@ if ($PSCmdlet.ShouldProcess("$store | $Subject", 'Create certificate')) {
 
     Write-Verbose "Creating certificate: $Subject"
 
-    PKI\New-SelfSignedCertificate `
-        -Type Custom `
-        -Subject $Subject `
-        -CertStoreLocation $store `
-        -KeyAlgorithm RSA `
-        -KeyLength $KeyLength `
-        -KeyUsage DigitalSignature `
-        -KeyExportPolicy NonExportable `
-        -HashAlgorithm SHA256 `
-        -NotAfter $NotAfter
+    New-SigningCertificate -Subject $Subject -Store $store -KeyLength $KeyLength -NotAfter $NotAfter
 }

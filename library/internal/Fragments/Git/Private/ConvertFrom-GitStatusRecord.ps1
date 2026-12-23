@@ -8,6 +8,7 @@ function ConvertFrom-GitStatusRecord {
         $worktree = $entry[1]
         if ($index -in 'R','C' -or $worktree -in 'R','C') { $i++ }
         [pscustomobject]@{
+            Status = $entry.Substring(0, 2)
             Path = $entry.Substring(3)
             IsStaged = $index -notin ' ','?'
             IsUnstaged = $worktree -ne ' '

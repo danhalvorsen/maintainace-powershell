@@ -4,7 +4,7 @@
 
 Discovers directories beneath a directory, returning sorted absolute paths. `-Pattern` matches the directory name; `-Recurse` includes nested directories. Reparse-point entries are excluded.
 
-This entry point delegates to the [Get-Folder function](../../../internal/Fragments/FileSystem/Actions/documentation/README-Get-Folder.md).
+This entry point delegates to the [Get-Folder function](../../../internal/Fragments/FileSystem/Actions/Folder/Query/documentation/README-Get-Folder.md).
 
 ## Samples
 

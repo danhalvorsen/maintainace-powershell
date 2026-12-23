@@ -5,7 +5,7 @@ function Find-DependentDotNetTestProject {
         [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$CandidateProject
     )
 
-    $comparer = if ($IsWindows) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
+    $comparer = Get-PathComparer
     $users = [Collections.Generic.Dictionary[string,Collections.Generic.List[string]]]::new($comparer)
     $tests = [Collections.Generic.HashSet[string]]::new($comparer)
     foreach ($project in $CandidateProject) {

@@ -4,7 +4,7 @@
 
 Copies one existing file to an explicit destination file path. The destination parent must exist. An existing destination is preserved unless `-Overwrite` is supplied. Returns the absolute destination path; supports WhatIf.
 
-This entry point delegates to the [Copy-File function](../../../internal/Fragments/FileSystem/Actions/documentation/README-Copy-File.md).
+This entry point delegates to the [Copy-File function](../../../internal/Fragments/FileSystem/Actions/File/Mutation/documentation/README-Copy-File.md).
 
 ## Samples
 

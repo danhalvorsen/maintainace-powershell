@@ -10,11 +10,12 @@ param(
 
 begin {
     $ErrorActionPreference = 'Stop'
+    Import-Module (Join-Path $PSScriptRoot '../../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
     $getPackage = Join-Path $PSScriptRoot 'Get-NuGetPackage.ps1'
 }
 
 process {
-    $projectPath = (Resolve-Path -LiteralPath $Project).Path
+    $projectPath = Get-Path $Project -Existing
 
     $report = & $getPackage `
         -Project $projectPath `

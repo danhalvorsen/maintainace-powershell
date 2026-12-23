@@ -14,7 +14,7 @@ function Get-GitChangedPnpmPackage {
     foreach ($key in 'BaseBranch','StagedOnly','UnstagedOnly') {
         if ($PSBoundParameters.ContainsKey($key)) { $query[$key] = $PSBoundParameters[$key] }
     }
-    $comparer = if ($IsWindows) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
+    $comparer = Get-PathComparer
     $byDirectory = [Collections.Generic.Dictionary[string,object]]::new($comparer)
     foreach ($package in $packages) { $byDirectory.Add($package.Path, $package) }
     $seeds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)

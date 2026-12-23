@@ -53,4 +53,22 @@ Describe 'Importable filesystem actions' {
         foreach ($path in $paths) { Test-Path -LiteralPath $path | Should -BeFalse }
         @($paths | & (Join-Path $actions 'New-Folder.ps1')) | Should -Be $paths
     }
+
+    It 'reads metadata and hash and moves files through script wrappers' {
+        $source = New-File -Path (Join-Path $TestDrive 'content.txt') -Content 'abc'
+        $metadata = $source | & (Join-Path $actions 'Get-FileMetadata.ps1')
+        $metadata.Path | Should -BeExactly $source
+        $metadata.Name | Should -BeExactly 'content.txt'
+        $metadata.Length | Should -Be 3
+        $hash = $source | & (Join-Path $actions 'Get-FileContentHash.ps1')
+        $hash.Path | Should -BeExactly $source
+        $hash.Algorithm | Should -BeExactly 'SHA256'
+        $hash.Hash | Should -BeExactly 'BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD'
+        $target = Join-Path $TestDrive 'moved.txt'
+        @(& (Join-Path $actions 'Move-File.ps1') -Path $source -Destination $target).Count | Should -Be 1
+        Test-Path -LiteralPath $source | Should -BeFalse
+        Test-Path -LiteralPath $target | Should -BeTrue
+        & (Join-Path $actions 'Move-File.ps1') -Path $target -Destination $source -WhatIf
+        Test-Path -LiteralPath $target | Should -BeTrue
+    }
 }

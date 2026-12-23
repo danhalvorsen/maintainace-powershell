@@ -57,8 +57,8 @@ Manifest changes are deliberately separate from npm installation.
 ## Filesystem
 
 For Git-aware discovery, import `library/internal/Fragment.psm1` and pipe
-[Get-GitChange](library/internal/Fragments/Git/documentation/README-Get-GitChange.md) into
-[Resolve-GitProject](library/internal/Fragments/Git/documentation/README-Resolve-GitProject.md)
+[Get-GitChange](library/internal/Fragments/Git/Query/documentation/README-Get-GitChange.md) into
+[Resolve-GitProject](library/internal/Fragments/Git/Query/documentation/README-Resolve-GitProject.md)
 to list the nearest owning .NET projects and Node packages without building them.
 
 ```powershell
@@ -159,7 +159,7 @@ unless a sample specifies another working directory.
 - [New-DotNetProject.ps1](library/dotnet/Projects/documentation/README-New-DotNetProject.md)
 - [New-DotNetTestProject.ps1](library/dotnet/Projects/documentation/README-New-DotNetTestProject.md)
 - [Test-DotNetProject.ps1](library/dotnet/Projects/documentation/README-Test-DotNetProject.md)
-- [Test Git-changed .NET projects](library/dotnet/dotnet-test/run-test-on-projects-that-is-git-changed/documentation/README-Test-GitChangedDotNetProject.md)
+- [Test Git-changed .NET projects](library/dotnet/dotnet-test/runChangedProjects/documentation/README-Test-GitChangedDotNetProject.md)
 
 ### library/dotnet/Projects/Nuget
 

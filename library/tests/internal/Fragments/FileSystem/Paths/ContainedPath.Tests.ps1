@@ -41,4 +41,9 @@ Describe 'Filesystem containment contracts' {
         $delta | Should -Be (Join-Path '..' 'group B/Lib.csproj')
         Resolve-PathFromBase $owner '..\group B\Lib.csproj' -PortableSeparators | Should -BeExactly $target
     }
+
+    It 'splits portable path separators into stable segments' {
+        @(Split-PortablePath 'one/two\three') | Should -Be @('one','two','three')
+        @(Split-PortablePath '/one//two\' -SkipEmpty) | Should -Be @('one','two')
+    }
 }

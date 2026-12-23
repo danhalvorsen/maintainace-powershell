@@ -17,5 +17,5 @@ process {
     if ($IncludeTransitive) { $arguments += '--include-transitive' }
     if (-not $Restore) { $arguments += '--no-restore' }
     $result = Invoke-NativeCommand -Verbose:($VerbosePreference -eq 'Continue') -Command dotnet -Arguments $arguments
-    $result -join "`n" | ConvertFrom-Json -DateKind String
+    ConvertFrom-JsonText ($result -join "`n")
 }

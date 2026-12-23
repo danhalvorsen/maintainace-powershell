@@ -18,7 +18,7 @@ The existing test script paths continue to work without prior setup.
 
 The module also exports [Get-DotNetProjectInfo](../internal/Fragments/DotNet/Projects/documentation/README-Get-DotNetProjectInfo.md) for project kinds, project references and direct NuGet dependencies by framework.
 
-[Test Git-changed .NET projects](dotnet-test/run-test-on-projects-that-is-git-changed/documentation/README-Test-GitChangedDotNetProject.md) runs `dotnet test` once per owning project.
+[Test Git-changed .NET projects](dotnet-test/runChangedProjects/documentation/README-Test-GitChangedDotNetProject.md) runs `dotnet test` once per owning project.
 
 Use [Export-SqlDatabaseSchema](Database/documentation/README-Export-SqlDatabaseSchema.md)
 to save SQL Server schema snapshots without table data.

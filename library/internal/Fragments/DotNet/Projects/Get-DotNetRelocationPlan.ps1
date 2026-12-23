@@ -4,8 +4,8 @@ function Get-DotNetRelocationPlan {
 
     $solutionPath = Get-Solution $Solution
     $root = Get-DirectoryPrefix (Get-PathPart $solutionPath -Part Parent)
-    $comparer = if ($IsWindows) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
-    $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    $comparer = Get-PathComparer
+    $comparison = Get-PathComparison
     $roots = @(foreach ($folder in $SearchFolder) {
         Get-DirectoryPrefix (Get-Path $folder -Existing)
     })

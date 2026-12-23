@@ -5,7 +5,7 @@ function Assert-NpmWorkspaceName {
         [Parameter(Mandatory)][string]$Target
     )
     $targetManifest = Join-Path $Target 'package.json'
-    $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    $comparison = Get-PathComparison
     $manifests = @(& (Join-Path $PSScriptRoot '../../../Get-NpmWorkspacePackage.ps1') -Root $Root -IncludeRoot)
     foreach ($manifest in $manifests) {
         if ([string]::Equals($manifest, $targetManifest, $comparison)) { continue }

@@ -14,9 +14,9 @@ begin {
 
 process {
     $scriptFile = Get-Path $ScriptPath -Existing
-    if (-not [IO.File]::Exists($scriptFile)) { throw "Not a script file: $scriptFile" }
+    if (-not (Test-FileSystemPath $scriptFile -Kind File)) { throw "Not a script file: $scriptFile" }
     $folders = @(& (Join-Path $PSScriptRoot 'Get-Folder.ps1') -Path $BaseFolder -Recurse:$Recurse)
-    $command = Get-Command -Name $scriptFile
+    $command = Get-CommandInfo -Name $scriptFile
     $parameters = $ScriptParameters.Clone()
     if ($command.Parameters.ContainsKey('Verbose')) { $parameters['Verbose'] = ($VerbosePreference -eq 'Continue') }
     foreach ($folder in $folders) {

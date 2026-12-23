@@ -20,7 +20,7 @@ function Get-PnpmWorkspacePackage {
         $packages = ConvertFrom-Json -InputObject ($lines -join "`n") -NoEnumerate -DateKind String -ErrorAction Stop
         if ($packages -isnot [array]) { throw "Expected a JSON array from pnpm for workspace: $folder" }
 
-        $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+        $comparison = Get-PathComparison
         foreach ($package in $packages) {
             if ($package.path -isnot [string] -or -not $package.path) {
                 throw "Missing package path in pnpm output for workspace: $folder"

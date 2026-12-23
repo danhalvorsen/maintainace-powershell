@@ -4,7 +4,7 @@
 
 Tests existence of a literal path, optionally requiring File or Folder. Returns one Boolean per input. It does not modify the filesystem.
 
-This entry point delegates to the [Test-FileSystemPath function](../../../internal/Fragments/FileSystem/Actions/documentation/README-Test-FileSystemPath.md).
+This entry point delegates to the [Test-FileSystemPath function](../../../internal/Fragments/FileSystem/Actions/File/Query/documentation/README-Test-FileSystemPath.md).
 
 ## Samples
 

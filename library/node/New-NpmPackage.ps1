@@ -33,7 +33,7 @@ process {
     $entry = $selected.EntryPath
     $configName = if ($Kind -eq 'Workspace') { 'base.tsconfig.json' } else { 'tsconfig.json' }
 
-    if (Test-Path -LiteralPath $manifest) {
+    if (Test-FileSystemPath $manifest -Kind File) {
         $existing = & (Join-Path $jsonRoot 'Read-JsonFile.ps1') -Path $manifest
         if ($existing['name'] -cne $Name) { throw "Existing package name differs: $manifest" }
         if ($Kind -eq 'Workspace' -and
@@ -44,7 +44,7 @@ process {
     if ($PSCmdlet.ShouldProcess($folder, "Initialize npm $Kind package")) {
         $verbose = $VerbosePreference -eq 'Continue'
         $null = & (Join-Path $filesystem 'New-Folder.ps1') -Path $folder -Verbose:$verbose
-        if (-not [IO.File]::Exists($manifest)) {
+        if (-not (Test-FileSystemPath $manifest -Kind File)) {
             $null = & (Join-Path $jsonRoot 'New-JsonFile.ps1') -Path $manifest -Value $baseline -Verbose:$verbose
         }
         $null = & (Join-Path $filesystem 'Copy-File.ps1') -Path $config `

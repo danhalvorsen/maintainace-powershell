@@ -6,7 +6,8 @@ param(
     [version]$RequiredVersion
 )
 process {
-    Get-Module -ListAvailable -Name $Name -ErrorAction Stop |
+    Import-Module (Join-Path $PSScriptRoot '../../internal/Fragment.psm1') -Verbose:$false -ErrorAction Stop
+    Get-AvailablePowerShellModule -Name $Name |
         Where-Object { $_.Name -eq $Name -and ($null -eq $RequiredVersion -or $_.Version -eq $RequiredVersion) } |
         Sort-Object -Property @{ Expression = 'Version'; Descending = $true }, Path
 }

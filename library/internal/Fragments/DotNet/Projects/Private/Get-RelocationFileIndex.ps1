@@ -1,7 +1,7 @@
 function Get-RelocationFileIndex {
     param([string[]]$SearchFolder)
 
-    $comparer = if ($IsWindows) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
+    $comparer = Get-PathComparer
     $index = [Collections.Generic.Dictionary[string,Collections.Generic.HashSet[string]]]::new($comparer)
     $SearchFolder | Get-TreeFile -ExcludeDirectories '.git','.vs','bin','obj','artifacts','node_modules' |
         ForEach-Object {
